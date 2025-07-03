@@ -6,6 +6,7 @@ import {
   View,
   TextInput,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { getProducts } from "../services/apiService";
 import { TouchableOpacity } from "react-native";
@@ -18,7 +19,8 @@ function BalanceScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [hasMoreData, setHasMoreData] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const limit = 30;
+  const limit = 10;
+  const [refreshing, setRefreshing] = useState(false);
 
   const CekLogin = async () => {
     try {
@@ -63,10 +65,12 @@ function BalanceScreen() {
 
       // Cek apakah masih ada data untuk dimuat
       if (
-        response.meta.pagination.current_page >=
-        response.meta.pagination.last_page
+        response.data.length < limit ||
+        (response.meta &&
+          response.meta.pagination.current_page >=
+            response.meta.pagination.last_page)
       ) {
-        setHasMoreData(false); // Jika sudah sampai halaman terakhir
+        setHasMoreData(false); // Jika sudah sampai halaman terakhir atau data kurang dari limit
       }
     } catch (err) {
       console.log(err);
@@ -90,37 +94,63 @@ function BalanceScreen() {
     fetchProducts(limit, 1, text);
   };
 
+  const onRefresh = React.useCallback(() => {
+    setRefreshing(true);
+    setProducts([]);
+    setCurrentPage(1);
+    setHasMoreData(true);
+    fetchProducts(limit, 1, searchQuery).finally(() => setRefreshing(false));
+  }, [searchQuery]);
+
   return (
-    <MainLayout>
-      <Header>Balance</Header>
+    <MainLayout refreshing={refreshing} onRefresh={onRefresh}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: 10,
+          marginTop: 10,
+          marginBottom: 10,
+        }}
+      >
+        <Text style={{ fontSize: 22, fontWeight: "bold", color: "#1976d2" }}>
+          Balance
+        </Text>
+        <TouchableOpacity onPress={onRefresh} disabled={refreshing}>
+          <Text style={{ fontSize: 22 }}>{refreshing ? "⏳" : "🔄"}</Text>
+        </TouchableOpacity>
+      </View>
       <View>
         <TextInput
-          placeholder="Search Products..."
+          placeholder="Search material..."
           onChangeText={onSearch}
           value={searchQuery}
           style={styles.searchInput}
         />
       </View>
-      <View style={styles.header}>
-        <Text style={styles.headerName}>Product Name</Text>
+      <View style={styles.headerCard}>
+        <Text style={styles.headerName}>Material Name</Text>
         <Text style={styles.headerQty}>Qty</Text>
       </View>
 
-      <View style={styles.row} />
-      {products &&
+      {products && products.length > 0 ? (
         products.map((product, index) => (
-          <View style={styles.productContainer} key={`${product.id}-${index}`}>
+          <View style={styles.productCard} key={`${product.id}-${index}`}>
             <Text style={styles.productName}>{product.description}</Text>
-            <Text style={styles.productQty}>{product.balance}</Text>
+            <View style={styles.qtyBadge}>
+              <Text style={styles.productQty}>{product.balance}</Text>
+            </View>
           </View>
-        ))}
-      {products.length === 0 && !isLoading && (
-        <Text style={{ textAlign: "center" }}>No products found</Text>
-      )}
-      <View style={styles.rowProduct} />
+        ))
+      ) : !isLoading ? (
+        <Text style={{ textAlign: "center", marginTop: 20 }}>
+          No products found
+        </Text>
+      ) : null}
 
       {/* Tombol Load More */}
-      {hasMoreData && (
+      {products.length >= limit && hasMoreData && (
         <TouchableOpacity onPress={loadMoreData} disabled={isLoading}>
           <Text style={{ fontSize: 12, textAlign: "center" }}>
             {isLoading ? (
@@ -136,55 +166,75 @@ function BalanceScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
+  headerCard: {
     flexDirection: "row",
     justifyContent: "space-between",
+    backgroundColor: "#1976d2",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    marginBottom: 10,
+    marginTop: 10,
+    elevation: 2,
   },
   headerName: {
-    width: "80%",
+    color: "#fff",
     fontWeight: "bold",
-    fontSize: 14,
+    fontSize: 16,
+    width: "70%",
   },
   headerQty: {
-    width: "20%",
-    alignSelf: "center",
-    alignItems: "end",
-    textAlign: "center",
+    color: "#fff",
     fontWeight: "bold",
-    fontSize: 14,
+    fontSize: 16,
+    width: "30%",
+    textAlign: "center",
   },
-  productContainer: {
+  productCard: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
   },
   productName: {
-    width: "80%",
-    fontSize: 12,
+    fontSize: 15,
+    color: "#222",
+    width: "70%",
+    fontWeight: "500",
+  },
+  qtyBadge: {
+    backgroundColor: "#e3f2fd",
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    minWidth: 50,
+    alignItems: "center",
+    justifyContent: "center",
   },
   productQty: {
-    width: "20%",
-    alignSelf: "center",
-    alignItems: "end",
+    color: "#1976d2",
+    fontWeight: "bold",
+    fontSize: 16,
     textAlign: "center",
-    fontSize: 12,
-  },
-  row: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#ccc",
-    marginBottom: 8,
-    paddingVertical: 4,
-  },
-  rowProduct: {
-    borderBottomColor: "#ccc",
-    marginBottom: 15,
-    paddingVertical: 10,
   },
   searchInput: {
     borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 5,
-    padding: 8,
-    marginBottom: 8,
+    borderColor: "#1976d2",
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 12,
+    marginTop: 10,
+    fontSize: 15,
+    backgroundColor: "#fff",
   },
 });
 

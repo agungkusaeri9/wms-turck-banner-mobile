@@ -6,7 +6,6 @@ export const checkQrCode = async (code) => {
   try {
     const base_url = await SecureStore.getItemAsync("base_url");
     const token = await SecureStore.getItemAsync("token");
-    console.log({ token });
     // if (!base_url || !token) {
     //   ToastAndroid(
     //     "Base URL or token is missing in AsyncStorage.",
@@ -25,8 +24,8 @@ export const checkQrCode = async (code) => {
     );
     return response.data;
   } catch (error) {
-    console.error("Error checking QR code:", error);
-    return error.response?.data;
+    // console.error("Error checking QR code:", error);
+    throw error.response?.data;
   }
 };
 
@@ -45,7 +44,8 @@ export const stockInCreate = async (code) => {
     );
     return response.data;
   } catch (error) {
-    return error.response?.data;
+    throw error.response?.data;
+    // return error.response?.data;
   }
 };
 
@@ -101,6 +101,93 @@ export const getProducts = async (limit, page, search) => {
   }
 };
 
+export const getMaterialCount = async (limit, page, search) => {
+  try {
+    const base_url = await SecureStore.getItemAsync("base_url");
+    const token = await SecureStore.getItemAsync("token");
+    const response = await axios.get(`${base_url}/api/kanbans`, {
+      params: {
+        limit: limit,
+        page: page,
+        keyword: search,
+        paginate: true,
+      },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return response.data.pagination.total;
+  } catch (error) {
+    console.error("Error fetching products:", error);
+    throw error;
+  }
+};
+
+export const getWorkOrdersPending = async (limit, page, search) => {
+  try {
+    const base_url = await SecureStore.getItemAsync("base_url");
+    const token = await SecureStore.getItemAsync("token");
+    const response = await axios.get(`${base_url}/api/work-orders`, {
+      params: {
+        limit: limit,
+        page: page,
+        keyword: search,
+        status: "pending",
+      },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    return response.data;
+  } catch (error) {
+    console.error("Error fetching products:", error);
+    throw error;
+  }
+};
+
+export const getWorkOrdersPendingTotal = async (limit, page, search) => {
+  try {
+    const base_url = await SecureStore.getItemAsync("base_url");
+    const token = await SecureStore.getItemAsync("token");
+    const response = await axios.get(`${base_url}/api/work-orders`, {
+      params: {
+        limit: limit,
+        page: page,
+        keyword: search,
+        status: "pending",
+      },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    count = response.data.data.length;
+    return count;
+    // return response.data.pagination.total;
+  } catch (error) {
+    console.error("Error fetching products:", error);
+    throw error;
+  }
+};
+
+export const getWorkOrderDetail = async (id) => {
+  try {
+    const base_url = await SecureStore.getItemAsync("base_url");
+    const token = await SecureStore.getItemAsync("token");
+    const response = await axios.get(`${base_url}/api/work-orders/${id}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    return response.data;
+  } catch (error) {
+    console.error("Error fetching product:", error);
+    throw error;
+  }
+};
+
 export const getInfoToday = async () => {
   try {
     const base_url = await SecureStore.getItemAsync("base_url");
@@ -113,6 +200,26 @@ export const getInfoToday = async () => {
     return response.data;
   } catch (error) {
     console.error("Error fetching info today:", error);
+    throw error;
+  }
+};
+
+export const startShopingList = async (id) => {
+  try {
+    const base_url = await SecureStore.getItemAsync("base_url");
+    const token = await SecureStore.getItemAsync("token");
+    const response = await axios.post(
+      `${base_url}/api/work-orders/${id}/start`,
+      {},
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    return response.data;
+  } catch (error) {
+    console.error("Error starting shops list:", error.response);
     throw error;
   }
 };

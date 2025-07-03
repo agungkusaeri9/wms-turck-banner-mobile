@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -6,16 +6,30 @@ import {
   ActivityIndicator,
   ToastAndroid,
   StyleSheet,
+  Platform,
+  Modal,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import MainLayout from "../layouts/MainLayout";
 import Header from "../components/Header";
 import { checkQrCode, stockInCreate } from "../services/apiService";
+import * as Speech from "expo-speech";
+import { Ionicons } from "@expo/vector-icons";
+
+const speak = (text, options) => {
+  Speech.stop();
+  Speech.speak(text, options);
+};
 
 export default function StockInScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [step, setStep] = useState("part"); // 'part' | 'rack' | 'done'
   const [isLoading, setIsLoading] = useState(false);
+  const socketRef = useRef(null);
+  const [wsData, setWsData] = useState(null);
+  const [isStockInSuccess, setIsStockInSuccess] = useState(false);
+  const [lastStockInTime, setLastStockInTime] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [partDetail, setPartDetail] = useState({
     code: "-",
@@ -23,44 +37,79 @@ export default function StockInScreen() {
     specification: "-",
     rackCode: "-",
     quantity: null,
+    device_id: null,
   });
   const [rackDetail, setRackDetail] = useState({ code: "-" });
   const [kanbanCode, setKanbanCode] = useState(null);
+
+  const [alert, setAlert] = useState({
+    show: false,
+    title: "",
+    message: "",
+    type: "success", // 'success' | 'error'
+  });
+
+  const showAlert = (type, title, message) => {
+    setAlert({ show: true, title, message, type });
+    setTimeout(() => {
+      setAlert((a) => ({ ...a, show: false }));
+    }, 3000);
+  };
 
   // Step 1: Scan Part
   const handleScanPart = async ({ data }) => {
     if (!data) return;
     setIsLoading(true);
     try {
+      const socket = new WebSocket(`ws://192.168.245.242:3001`);
+      socketRef.current = socket;
+      socket.onopen = () => {
+        socket.send(
+          JSON.stringify({
+            action: "subscribe",
+            topic: "stock-in",
+          })
+        );
+        console.log("Successfully subscribed stock in to web socket");
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          setWsData(data);
+          console.log("data :", data);
+        } catch (e) {
+          console.log("Invalid WS data stock in ", event.data);
+        }
+      };
+      socket.onerror = (error) => {
+        console.log("WebSocket stock in error:", error);
+      };
+      socket.onclose = () => {
+        console.log("WebSocket stock in closed");
+      };
+
       setKanbanCode(data);
       const response = await checkQrCode(data);
-      console.log(response);
-      if (response.status === 200) {
-        const d = response.data;
-        setPartDetail({
-          code: d.code,
-          description: d.description,
-          specification: d.specification,
-          rackCode: d.rack.code,
-          quantity: d.stock_in_quantity,
-        });
-        ToastAndroid.show(
-          "Scan Qr Code Part Success. Next Scan Qr Code Rack",
-          ToastAndroid.SHORT
-        );
-        setStep("rack");
-      } else {
-        ToastAndroid.show(
-          response?.message || "Part not found",
-          ToastAndroid.SHORT
-        );
-      }
+      const d = response.data;
+      console.log({ d });
+      setPartDetail({
+        code: d.code,
+        description: d.description,
+        specification: d.specification,
+        rackCode: d.rack.code,
+        quantity: d.stock_in_quantity,
+        device_id: d.rack.device_id || null,
+      });
+      speak(`Scan Material Berhasil. Selanjutnya Scan Rak.`, {
+        language: "id-ID",
+      });
+      setStep("rack");
+      setTimeout(() => setIsLoading(false), 2000);
+      return;
     } catch (e) {
-      ToastAndroid.show(
-        e?.message || "Error fetching part",
-        ToastAndroid.SHORT
-      );
-    } finally {
+      speak(`${e?.message}`, { language: "id-ID" });
+      showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
       setIsLoading(false);
     }
   };
@@ -68,45 +117,48 @@ export default function StockInScreen() {
   // Step 2: Scan Rack
   const handleScanRack = ({ data }) => {
     if (!data) return;
+    setIsLoading(true);
     if (data !== partDetail.rackCode) {
-      ToastAndroid.show("Rack salah", ToastAndroid.SHORT);
+      speak(`Rak Salah!`, { language: "id-ID" });
+      showAlert("error", "Gagal", "Rak salah");
+      setTimeout(() => setIsLoading(false), 2000);
       return;
     }
     setRackDetail({ code: data });
-    setStep("done");
-    ToastAndroid.show("Rack benar, siap submit", ToastAndroid.SHORT);
+    speak(`Rak Sesuai. Stock In berhasil dilakukan.`, { language: "id-ID" });
+    setTimeout(() => {
+      setIsLoading(false);
+      handleStockInCreate(); // langsung stock in
+    }, 2000);
   };
 
   // Step 3: Submit
   const handleStockInCreate = async () => {
+    if (isSubmitting) return; // Cegah double submit
+    setIsSubmitting(true);
     setIsLoading(true);
     try {
-      const response = await stockInCreate(partDetail.code);
-      if (response.status === 200) {
-        // ToastAndroid.show("Stock In has been created.", ToastAndroid.SHORT);
-        setKanbanCode(null);
-        setPartDetail({
-          code: "-",
-          description: "-",
-          specification: "-",
-          rackCode: "-",
-          quantity: null,
-        });
-        setRackDetail({ code: "-" });
-        setStep("part");
-      } else {
-        ToastAndroid.show(
-          response?.message || "Gagal create stock in",
-          ToastAndroid.SHORT
-        );
-        console.log(response);
-      }
+      await stockInCreate(partDetail.code);
+      setKanbanCode(null);
+      setPartDetail({
+        code: "-",
+        description: "-",
+        specification: "-",
+        rackCode: "-",
+        quantity: null,
+        device_id: null,
+      });
+      setRackDetail({ code: "-" });
+      setStep("part");
+      setIsStockInSuccess(true);
+      showAlert("success", "Berhasil", "Stock In berhasil dilakukan.");
     } catch (e) {
-      console.log("Error: ", e?.message);
-
-      ToastAndroid.show(e?.message, ToastAndroid.SHORT);
+      speak(`Stock In gagal ${e.message}.`, { language: "id-ID" });
+      showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
+      handleRefresh();
     } finally {
       setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
@@ -119,11 +171,36 @@ export default function StockInScreen() {
       specification: "-",
       rackCode: "-",
       quantity: null,
+      device_id: null,
     });
     setRackDetail({ code: "-" });
     setStep("part");
     setIsLoading(false);
   };
+
+  useEffect(() => {
+    if (wsData && wsData.payload) {
+      if (wsData.payload.device_id == partDetail.device_id) {
+        const now = Date.now();
+        if (now - lastStockInTime > 5000 && !isSubmitting) {
+          handleStockInCreate();
+          setLastStockInTime(now);
+          return;
+        }
+        console.log("Device sama dengan rack");
+        return;
+      } else {
+        if (partDetail.device_id) {
+          // rack salah
+          speak(`Rak Salah!`, { language: "id-ID" });
+          showAlert("error", "Gagal", "Rak salah");
+
+          setTimeout(() => setIsLoading(false), 2000);
+          return;
+        }
+      }
+    }
+  }, [wsData, isStockInSuccess]);
 
   if (!permission) return <View />;
   if (!permission.granted) {
@@ -142,72 +219,146 @@ export default function StockInScreen() {
 
   return (
     <MainLayout>
-      <Header>Scan Qr Stock In</Header>
-      <View style={{ alignItems: "center", marginVertical: 10 }}>
-        {/* Tombol Refresh */}
-        <TouchableOpacity
-          style={{
-            backgroundColor: "#f0ad4e",
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-            borderRadius: 5,
-            marginBottom: 10,
-            alignSelf: "flex-start",
-          }}
-          onPress={handleRefresh}
-        >
-          <Text style={{ color: "#fff", fontWeight: "bold" }}>Refresh</Text>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: 10,
+          marginTop: 10,
+          marginBottom: 10,
+        }}
+      >
+        <Text style={{ fontSize: 22, fontWeight: "bold", color: "#1976d2" }}>
+          Stock In - Scan QR
+        </Text>
+        <TouchableOpacity onPress={handleRefresh} disabled={isLoading}>
+          <Text style={{ fontSize: 22 }}>{isLoading ? "⏳" : "🔄"}</Text>
         </TouchableOpacity>
-        {step === "part" && (
-          <>
-            <Text style={{ marginBottom: 8, fontWeight: "bold" }}>
-              Scan Part QR
-            </Text>
-            <CameraView
-              style={{ width: 250, height: 250, marginBottom: 10 }}
-              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={isLoading ? undefined : handleScanPart}
-            />
-          </>
-        )}
-        {step === "rack" && (
-          <>
-            <Text style={{ marginBottom: 8, fontWeight: "bold" }}>
-              Scan Rack QR
-            </Text>
-            <CameraView
-              style={{ width: 250, height: 250, marginBottom: 10 }}
-              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={isLoading ? undefined : handleScanRack}
-            />
-          </>
-        )}
-        <View style={{ width: "100%", marginTop: 10 }}>
-          <Text>Part Description: {partDetail.description}</Text>
-          <Text>Part Specification: {partDetail.specification}</Text>
-          <Text>Rack Code: {partDetail.rackCode}</Text>
-          <Text>Quantity: {partDetail.quantity}</Text>
-        </View>
-        {step === "done" && (
-          <TouchableOpacity
-            style={{
-              marginTop: 20,
-              backgroundColor: "#007bff",
-              paddingHorizontal: 20,
-              paddingVertical: 10,
-              borderRadius: 5,
-            }}
-            onPress={handleStockInCreate}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={{ color: "#fff" }}>Set Selesai</Text>
-            )}
-          </TouchableOpacity>
-        )}
       </View>
+      <View style={styles.container}>
+        {/* Card Area Scan */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>
+            {step === "part"
+              ? "Scan QR Part"
+              : step === "rack"
+              ? "Scan QR Rack"
+              : "Konfirmasi"}
+          </Text>
+          {(step === "part" || step === "rack") && (
+            <CameraView
+              style={styles.camera}
+              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+              onBarcodeScanned={
+                isLoading
+                  ? undefined
+                  : step === "part"
+                  ? handleScanPart
+                  : handleScanRack
+              }
+            />
+          )}
+          {/* {step === "done" && false && (
+            <TouchableOpacity
+              style={styles.submitBtn}
+              onPress={handleStockInCreate}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.submitBtnText}>Set Selesai</Text>
+              )}
+            </TouchableOpacity>
+          )} */}
+        </View>
+
+        {/* Card Detail Produk */}
+        <View style={styles.detailCard}>
+          <Text style={styles.detailTitle}>Detail Produk</Text>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Description</Text>
+            <Text style={styles.detailValue}>{partDetail.description}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Specification</Text>
+            <Text style={styles.detailValue}>{partDetail.specification}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Rack Code</Text>
+            <Text style={styles.detailValue}>{partDetail.rackCode}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Quantity</Text>
+            <Text style={styles.detailValue}>{partDetail.quantity}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Rack QR</Text>
+            <Text style={styles.detailValue}>{rackDetail.code}</Text>
+          </View>
+        </View>
+      </View>
+      {alert.show && (
+        <Modal
+          transparent
+          animationType="fade"
+          visible={alert.show}
+          onRequestClose={() => setAlert((a) => ({ ...a, show: false }))}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.3)",
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+          >
+            <View
+              style={{
+                backgroundColor: "#fff",
+                borderRadius: 16,
+                padding: 24,
+                minWidth: 250,
+                alignItems: "center",
+                borderColor: alert.type === "success" ? "#2e7d32" : "#c62828",
+                borderWidth: 2,
+              }}
+            >
+              {alert.type === "success" ? (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={48}
+                  color="#2e7d32"
+                  style={{ marginBottom: 8 }}
+                />
+              ) : (
+                <Ionicons
+                  name="close-circle"
+                  size={48}
+                  color="#c62828"
+                  style={{ marginBottom: 8 }}
+                />
+              )}
+              <Text
+                style={{
+                  fontSize: 20,
+                  fontWeight: "bold",
+                  color: alert.type === "success" ? "#2e7d32" : "#c62828",
+                  marginBottom: 8,
+                }}
+              >
+                {alert.title}
+              </Text>
+              <Text
+                style={{ fontSize: 16, color: "#333", textAlign: "center" }}
+              >
+                {alert.message}
+              </Text>
+            </View>
+          </View>
+        </Modal>
+      )}
     </MainLayout>
   );
 }
@@ -215,8 +366,72 @@ export default function StockInScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    padding: 16,
+    backgroundColor: "#f6f8fa",
+  },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
     alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 20,
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 12,
+    color: "#333",
+  },
+  camera: {
+    width: 250,
+    height: 250,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#000",
+    marginBottom: 10,
+  },
+  submitBtn: {
+    backgroundColor: "#007bff",
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+    borderRadius: 8,
+    marginTop: 10,
+  },
+  submitBtnText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 16,
+  },
+  detailCard: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  detailTitle: {
+    fontSize: 16,
+    fontWeight: "bold",
+    marginBottom: 10,
+    color: "#333",
+  },
+  detailRow: {
+    flexDirection: "row",
+    marginBottom: 6,
+  },
+  detailLabel: {
+    width: 110,
+    fontWeight: "bold",
+    color: "#555",
+  },
+  detailValue: {
+    flex: 1,
+    color: "#222",
   },
 });

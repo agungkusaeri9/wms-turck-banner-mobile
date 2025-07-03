@@ -6,7 +6,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { theme } from "./app/core/theme";
 import { StartScreen, LoginScreen, HomeScreen } from "./app/screens";
 import StockInScreen from "./app/screens/StockInScreen";
-import StockOutScreen from "./app/screens/StockOutScreen";
+import ShoppingListScreen from "./app/screens/ShoppingListScreen";
 import LogoutScreen from "./app/screens/LogoutScreen";
 import { Ionicons } from "react-native-vector-icons";
 import LogoutAction from "./app/screens/LogoutScreen";
@@ -55,13 +55,13 @@ function MyTabs() {
         }}
       />
       <Tab.Screen
-        name="Stock Out"
-        component={StockOutScreen}
+        name="Shoping List"
+        component={ShoppingListScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="arrow-down" size={18} color={color} />
           ),
-          tabBarLabel: "Stock Out",
+          tabBarLabel: "Shoping List",
           tabBarLabelStyle: { fontSize: 9 },
         }}
       />
