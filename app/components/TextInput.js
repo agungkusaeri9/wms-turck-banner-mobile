@@ -4,7 +4,12 @@ import { TextInput as Input } from "react-native-paper";
 
 import { theme } from "../core/theme";
 
-export default function TextInput({ errorText, description, ...props }) {
+export default function TextInput({
+  errorText,
+  description,
+  roundness = 40,
+  ...props
+}) {
   return (
     <View style={styles.container}>
       <Input
@@ -12,6 +17,7 @@ export default function TextInput({ errorText, description, ...props }) {
         selectionColor={theme.colors.primary}
         underlineColor="transparent"
         mode="outlined"
+        theme={{ roundness: roundness }}
         {...props}
       />
       {description && !errorText ? (
@@ -25,10 +31,11 @@ export default function TextInput({ errorText, description, ...props }) {
 const styles = StyleSheet.create({
   container: {
     width: "100%",
-    marginVertical: 12,
+    marginVertical: 7,
   },
   input: {
     backgroundColor: theme.colors.surface,
+    borderRadius: 40,
   },
   description: {
     fontSize: 13,

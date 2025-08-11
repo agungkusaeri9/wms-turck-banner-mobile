@@ -1,19 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { Text, TouchableOpacity } from "react-native";
 import Logo from "../components/Logo";
-import Header from "../components/Header";
 import Paragraph from "../components/Paragraph";
 import { View } from "react-native";
 import MainLayout from "../layouts/MainLayout";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { getUserDetail } from "../helpers/getUser";
-import { isLogin } from "../middleware/authMiddleware";
-import {
-  getMaterialCount,
-  getWorkOrdersPendingTotal,
-} from "../services/apiService";
+import { useFocusEffect } from "@react-navigation/native";
+import materialService from "../services/materialService";
+import workOrderService from "../services/workOrderService.js";
+import { getUser as getStoredUser } from "../utils/authStorage";
+
 export default function HomeScreen() {
-  const navigation = useNavigation();
   const [user, setUser] = useState([]);
   const [info, setInfo] = useState({
     material: 0,
@@ -21,33 +17,16 @@ export default function HomeScreen() {
     work_order_finish: 0,
   });
   const [isLoading, setIsLoading] = useState(false);
-  // const CekLogin = async () => {
-  //   try {
-  //     const cek = await isLogin();
-  //     if (!cek) {
-  //       navigation.navigate("LogoutScreen");
-  //     }
-  //   } catch (error) {
-  //     console.log(error);
-  //   }
-  // };
 
-  useFocusEffect(
-    React.useCallback(() => {
-      fetchInfoToday();
-      // CekLogin();
-    }, [])
-  );
-
-  const fetchMaterialTotal = () => {
-    const materialCount = getMaterialCount();
+  const fetchMaterialTotal = async () => {
+    const materialCount = await materialService.getCount();
     setInfo((prev) => ({
       ...prev,
       material: materialCount,
     }));
   };
-  const fetchWorkOrderPendingTotal = () => {
-    const workOrderPendingTotal = getWorkOrdersPendingTotal();
+  const fetchWorkOrderPendingTotal = async () => {
+    const workOrderPendingTotal = await workOrderService.getCount();
     setInfo((prev) => ({
       ...prev,
       work_order_pending: workOrderPendingTotal,
@@ -55,64 +34,26 @@ export default function HomeScreen() {
   };
 
   useEffect(() => {
-    getUser();
+    loadUser();
     fetchMaterialTotal();
     fetchWorkOrderPendingTotal();
-    fetchInfoToday();
+    // fetchInfoToday();
   }, []);
 
-  const fetchInfoToday = async () => {
-    try {
-      // const response = await getInfoToday();
-      // if (response.code == 200) {
-      //   setInfoToday({
-      //     product_total: response.data.total_product,
-      //     total_stock_in: response.data.total_stock_in,
-      //     total_stock_out: response.data.total_stock_out,
-      //   });
-      // }
-    } catch (error) {
-      console.log(error);
-    }
+  const loadUser = async () => {
+    const storedUser = await getStoredUser();
+    if (storedUser) setUser(storedUser);
   };
 
-  const getUser = async () => {
-    const user = await getUserDetail();
-    try {
-      if (user) {
-        setUser(user);
-      }
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
-  const handleRefresh = async () => {
-    setIsLoading(true);
-    await getUser();
-    await fetchInfoToday();
-    setIsLoading(false);
-  };
+  // const handleRefresh = async () => {
+  //   setIsLoading(true);
+  //   await getUser();
+  //   await fetchInfoToday();
+  //   setIsLoading(false);
+  // };
 
   return (
     <MainLayout>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingHorizontal: 10,
-          marginTop: 10,
-          marginBottom: 10,
-        }}
-      >
-        <Text style={{ fontSize: 22, fontWeight: "bold", color: "#1976d2" }}>
-          Home
-        </Text>
-        <TouchableOpacity onPress={handleRefresh} disabled={isLoading}>
-          <Text style={{ fontSize: 22 }}>{isLoading ? "⏳" : "🔄"}</Text>
-        </TouchableOpacity>
-      </View>
       <View
         style={{
           flex: 1,

@@ -1,69 +1,51 @@
-import React, { useEffect, useState } from "react";
 import Logo from "../components/Logo";
-import Header from "../components/Header";
 import Button from "../components/Button";
 import TextInput from "../components/TextInput";
 import { theme } from "../core/theme";
-import { loginService } from "../services/authService";
+import authService, { loginService } from "../services/authService";
+import { Ionicons } from "react-native-vector-icons";
 import {
   ActivityIndicator,
   StyleSheet,
   ToastAndroid,
   View,
+  Text,
 } from "react-native";
-import { profileService } from "../services/profileService";
 import AuthLayout from "../layouts/AuthLayout";
-import { checkHost } from "../services/apiService";
-import * as SecureStore from "expo-secure-store";
 import { isLogin } from "../middleware/authMiddleware";
+import ApiConfigModal from "../components/apiModalConfig";
+import React, { useContext, useState } from "react";
+import { AuthContext } from "../context/authContext";
 
 export default function LoginScreen({ navigation }) {
+  const { login } = useContext(AuthContext);
+  const [showModal, setShowModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [email, setEmail] = useState({ value: "admin", error: "" });
   const [password, setPassword] = useState({ value: "123123", error: "" });
-  const [host, setHost] = useState({
-    value: "http://192.168.245.242:3211",
-    error: "",
-  });
 
-  const CekLogin = async () => {
-    try {
-      const cek = await isLogin();
-      if (cek) {
-        navigation.navigate("Main");
-      }
-    } catch (error) {
-      console.log("error login", error);
-    }
-  };
+  // const CekLogin = async () => {
+  //   try {
+  //     const cek = await isLogin();
+  //     console.log("Check : ", cek);
+  //     if (cek) {
+  //       navigation.navigate("Main");
+  //     }
+  //   } catch (error) {
+  //     console.log("error login", error);
+  //   }
+  // };
 
-  useEffect(() => {
-    CekLogin();
-  }, []);
+  // useEffect(() => {
+  //   CekLogin();
+  // }, []);
 
   const onLoginPressed = async () => {
     setIsLoading(true);
-    // cek host
-    // try {
-    //   const response = await checkHost(host.value);
-    //   if (response !== "success") {
-    //     ToastAndroid.show("The host is not valid", ToastAndroid.SHORT);
-    //     return;
-    //   }
-    // } catch (error) {
-    //   console.log("Error :", error);
-    // } finally {
-    //   setIsLoading(false);
-    // }
-
     try {
       setIsLoading(true);
-      const response = await loginService(
-        email.value,
-        password.value,
-        host.value
-      );
-
+      const response = await authService.login(email.value, password.value);
+      console.log("response : ", response);
       if (response.status == 422) {
         Object.keys(response.errors).forEach((key) => {
           const message = response.errors[key]?.[0];
@@ -75,24 +57,7 @@ export default function LoginScreen({ navigation }) {
       }
 
       if (response.status == 200) {
-        const { token } = response.data;
-        try {
-          // save host
-          await SecureStore.setItemAsync("base_url", host.value);
-          // save token
-          await SecureStore.setItemAsync("token", token);
-          console.log("Token", token);
-          // const user = await profileService();
-          // save user
-          await SecureStore.setItemAsync(
-            "user",
-            JSON.stringify(response.data.name)
-          );
-          console.log("User", response.data.name);
-        } catch (error) {
-          console.log("Error Login ", error);
-        }
-
+        await login(response.data.token);
         navigation.reset({
           index: 0,
           routes: [{ name: "Main" }],
@@ -105,11 +70,32 @@ export default function LoginScreen({ navigation }) {
     }
   };
 
+  React.useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Ionicons
+          name="settings-outline"
+          size={24}
+          color="#fff"
+          style={{ marginRight: 15 }}
+          onPress={() => setShowModal(true)}
+        />
+      ),
+    });
+  }, [navigation]);
+
+  const handleSaveApiConfig = async () => {
+    console.log("ok");
+  };
+
   return (
     <AuthLayout>
       <View style={{ justifyContent: "center", alignItems: "center", flex: 1 }}>
-        <Logo height={80} width={80} />
-        <Header>LOGIN</Header>
+        <View style={styles.containerTitle}>
+          <Logo height={80} width={80} />
+          {/* <Header>LOGIN</Header> */}
+          <Text style={styles.title}>Warehouse Management System</Text>
+        </View>
         <TextInput
           label="Email"
           returnKeyType="next"
@@ -131,14 +117,6 @@ export default function LoginScreen({ navigation }) {
           errorText={password.error}
           secureTextEntry
         />
-        <TextInput
-          label="Host"
-          returnKeyType="done"
-          value={host.value}
-          onChangeText={(text) => setHost({ value: text, error: "" })}
-          error={!!host.error}
-          errorText={host.error}
-        />
         <Button mode="contained" onPress={onLoginPressed} disabled={isLoading}>
           {isLoading ? (
             <ActivityIndicator size="small" color="#fff" />
@@ -147,11 +125,21 @@ export default function LoginScreen({ navigation }) {
           )}{" "}
         </Button>
       </View>
+      <ApiConfigModal
+        visible={showModal}
+        onClose={() => setShowModal(false)}
+        onSave={handleSaveApiConfig}
+      />
     </AuthLayout>
   );
 }
 
 const styles = StyleSheet.create({
+  containerTitle: {
+    alignItems: "center",
+    textAlign: "center",
+    marginBottom: 30,
+  },
   errorContainer: {
     // marginVertical: 8,
     backgroundColor: theme.colors.error,
@@ -163,5 +151,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "white",
     textAlign: "center",
+  },
+  title: {
+    fontSize: 28,
+    textAlign: "center",
+    fontWeight: "semibold",
+    marginTop: 30,
   },
 });

@@ -6,8 +6,8 @@ const LogoutAction = ({ navigation }) => {
   // Fungsi logout
   const handleLogout = async () => {
     try {
-      await SecureStore.deleteItemAsync("base_url");
-      await SecureStore.deleteItemAsync("access_token");
+      await SecureStore.deleteItemAsync("host");
+      await SecureStore.deleteItemAsync("token");
       await SecureStore.deleteItemAsync("user");
       navigation.navigate("LoginScreen");
     } catch (error) {

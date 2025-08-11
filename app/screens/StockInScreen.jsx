@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Platform,
   Modal,
+  TextInput,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import MainLayout from "../layouts/MainLayout";
@@ -15,13 +16,14 @@ import Header from "../components/Header";
 import { checkQrCode, stockInCreate } from "../services/apiService";
 import * as Speech from "expo-speech";
 import { Ionicons } from "@expo/vector-icons";
+import * as SecureStore from "expo-secure-store";
 
 const speak = (text, options) => {
   Speech.stop();
   Speech.speak(text, options);
 };
 
-export default function StockInScreen() {
+export default function StockInScreen({ navigation }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [step, setStep] = useState("part"); // 'part' | 'rack' | 'done'
   const [isLoading, setIsLoading] = useState(false);
@@ -30,6 +32,7 @@ export default function StockInScreen() {
   const [isStockInSuccess, setIsStockInSuccess] = useState(false);
   const [lastStockInTime, setLastStockInTime] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [websocketUrl, setWebsocketUrl] = useState("");
 
   const [partDetail, setPartDetail] = useState({
     code: "-",
@@ -49,19 +52,46 @@ export default function StockInScreen() {
     type: "success", // 'success' | 'error'
   });
 
+  const [scanType, setScanType] = useState("qr"); // 'qr' atau 'barcode'
+  const [scanInput, setScanInput] = useState("");
+  const inputRef = useRef(null);
+
   const showAlert = (type, title, message) => {
     setAlert({ show: true, title, message, type });
+    speak(message, { language: "id-ID" });
     setTimeout(() => {
       setAlert((a) => ({ ...a, show: false }));
     }, 3000);
   };
+
+  // Ambil scanType dari SecureStore saat mount
+  useEffect(() => {
+    (async () => {
+      const storedType = await SecureStore.getItemAsync("scan_type");
+      const websocket = await SecureStore.getItemAsync("websocket_url");
+      setWebsocketUrl(websocket);
+      if (storedType === "barcode" || storedType === "qr") {
+        setScanType(storedType);
+      }
+    })();
+  }, []);
+
+  React.useLayoutEffect(() => {
+    navigation.setOptions({
+      headerShown: true,
+      title: "Stock In",
+      headerStyle: { backgroundColor: "black" },
+      headerTintColor: "#fff",
+      headerTitleStyle: { fontWeight: "bold" },
+    });
+  }, [navigation]);
 
   // Step 1: Scan Part
   const handleScanPart = async ({ data }) => {
     if (!data) return;
     setIsLoading(true);
     try {
-      const socket = new WebSocket(`ws://192.168.245.242:3001`);
+      const socket = new WebSocket(websocketUrl);
       socketRef.current = socket;
       socket.onopen = () => {
         socket.send(
@@ -92,7 +122,6 @@ export default function StockInScreen() {
       setKanbanCode(data);
       const response = await checkQrCode(data);
       const d = response.data;
-      console.log({ d });
       setPartDetail({
         code: d.code,
         description: d.description,
@@ -101,9 +130,11 @@ export default function StockInScreen() {
         quantity: d.stock_in_quantity,
         device_id: d.rack.device_id || null,
       });
-      speak(`Scan Material Berhasil. Selanjutnya Scan Rak.`, {
-        language: "id-ID",
-      });
+      showAlert(
+        "success",
+        "Berhasil",
+        "Scan Material Berhasil. Selanjutnya Scan Rak"
+      );
       setStep("rack");
       setTimeout(() => setIsLoading(false), 2000);
       return;
@@ -119,13 +150,12 @@ export default function StockInScreen() {
     if (!data) return;
     setIsLoading(true);
     if (data !== partDetail.rackCode) {
-      speak(`Rak Salah!`, { language: "id-ID" });
-      showAlert("error", "Gagal", "Rak salah");
+      // speak(`Rak Salah!`, { language: "id-ID" });
+      // showAlert("error", "Gagal", "Rak salah");
       setTimeout(() => setIsLoading(false), 2000);
       return;
     }
     setRackDetail({ code: data });
-    speak(`Rak Sesuai. Stock In berhasil dilakukan.`, { language: "id-ID" });
     setTimeout(() => {
       setIsLoading(false);
       handleStockInCreate(); // langsung stock in
@@ -152,6 +182,7 @@ export default function StockInScreen() {
       setStep("part");
       setIsStockInSuccess(true);
       showAlert("success", "Berhasil", "Stock In berhasil dilakukan.");
+      // speak(`Stock In berhasil.`, { language: "id-ID" });
     } catch (e) {
       speak(`Stock In gagal ${e.message}.`, { language: "id-ID" });
       showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
@@ -187,13 +218,12 @@ export default function StockInScreen() {
           setLastStockInTime(now);
           return;
         }
-        console.log("Device sama dengan rack");
         return;
       } else {
         if (partDetail.device_id) {
           // rack salah
-          speak(`Rak Salah!`, { language: "id-ID" });
-          showAlert("error", "Gagal", "Rak salah");
+          // speak(`Rak Salah!`, { language: "id-ID" });
+          // showAlert("error", "Gagal", "Rak salah");
 
           setTimeout(() => setIsLoading(false), 2000);
           return;
@@ -201,6 +231,13 @@ export default function StockInScreen() {
       }
     }
   }, [wsData, isStockInSuccess]);
+
+  // Auto focus input barcode jika scanType barcode dan step berubah
+  useEffect(() => {
+    if (scanType === "barcode" && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [scanType, step]);
 
   if (!permission) return <View />;
   if (!permission.granted) {
@@ -219,7 +256,7 @@ export default function StockInScreen() {
 
   return (
     <MainLayout>
-      <View
+      {/* <View
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -235,18 +272,104 @@ export default function StockInScreen() {
         <TouchableOpacity onPress={handleRefresh} disabled={isLoading}>
           <Text style={{ fontSize: 22 }}>{isLoading ? "⏳" : "🔄"}</Text>
         </TouchableOpacity>
-      </View>
+      </View> */}
       <View style={styles.container}>
+        {/* Pilihan tipe scan */}
+        <View
+          style={{
+            flexDirection: "row",
+            marginBottom: 12,
+            gap: 3,
+            justifyContent: "center",
+          }}
+        >
+          <TouchableOpacity
+            style={[
+              styles.scanTypeBtn,
+              scanType === "qr" && styles.scanTypeBtnActive,
+            ]}
+            onPress={() => setScanType("qr")}
+          >
+            <Text
+              style={
+                scanType === "qr"
+                  ? styles.scanTypeTextActive
+                  : styles.scanTypeText
+              }
+            >
+              Camera
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.scanTypeBtn,
+              scanType === "barcode" && styles.scanTypeBtnActive,
+            ]}
+            onPress={() => setScanType("barcode")}
+          >
+            <Text
+              style={
+                scanType === "barcode"
+                  ? styles.scanTypeTextActive
+                  : styles.scanTypeText
+              }
+            >
+              Scanner
+            </Text>
+          </TouchableOpacity>
+        </View>
         {/* Card Area Scan */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             {step === "part"
-              ? "Scan QR Part"
+              ? scanType === "qr"
+                ? "Scan QR Part"
+                : "Scan Barcode Part"
               : step === "rack"
-              ? "Scan QR Rack"
+              ? scanType === "qr"
+                ? "Scan QR Rack"
+                : "Scan Barcode Rack"
               : "Konfirmasi"}
           </Text>
-          {(step === "part" || step === "rack") && (
+          {/* Jika scanType barcode, tampilkan input */}
+          {scanType === "barcode" && (
+            <TextInput
+              ref={inputRef}
+              value={scanInput}
+              onChangeText={(text) => {
+                setScanInput(text);
+                if (text.length > 2) {
+                  // minimal panjang barcode
+                  if (step === "part") {
+                    handleScanPart({ data: text });
+                    setTimeout(() => setScanInput(""), 1000); // jeda 1 detik baru reset input
+                  } else if (step === "rack") {
+                    handleScanRack({ data: text });
+                    setTimeout(() => setScanInput(""), 1000); // tambahkan delay juga di sini
+                  }
+                }
+              }}
+              style={{
+                borderWidth: 1,
+                borderColor: "#1976d2",
+                borderRadius: 8,
+                padding: 10,
+                marginBottom: 10,
+                width: 220,
+                fontSize: 18,
+                textAlign: "center",
+                backgroundColor: "#f9f9f9",
+              }}
+              placeholder={
+                step === "part" ? "Scan Barcode Part" : "Scan Barcode Rack"
+              }
+              autoFocus={true}
+              blurOnSubmit={false}
+              keyboardType="default"
+            />
+          )}
+          {/* Jika scanType qr, tampilkan kamera */}
+          {scanType === "qr" && (step === "part" || step === "rack") && (
             <CameraView
               style={styles.camera}
               barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
@@ -433,5 +556,22 @@ const styles = StyleSheet.create({
   detailValue: {
     flex: 1,
     color: "#222",
+  },
+  scanTypeBtn: {
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#1976d2",
+    borderRadius: 8,
+  },
+  scanTypeBtnActive: {
+    backgroundColor: "#1976d2",
+  },
+  scanTypeText: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: "#1976d2",
+  },
+  scanTypeTextActive: {
+    color: "#fff",
   },
 });
