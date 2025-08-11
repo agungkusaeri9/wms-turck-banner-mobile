@@ -9,7 +9,6 @@ const login = async (username, password, host) => {
       password,
     });
 
-    console.log({ response });
     await saveToken(response.data.data.token);
     await saveUser(JSON.stringify(response.data.data));
     return response.data;
@@ -23,7 +22,7 @@ const login = async (username, password, host) => {
 };
 
 const pingServer = async (host, websocketUrl) => {
-  console.log({ host });
+  // console.log({ host });
   try {
     const response = await axios.post(`${host}`, {
       username: null,

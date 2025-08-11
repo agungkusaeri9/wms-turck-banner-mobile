@@ -1,3 +1,5 @@
+import api from "../utils/api";
+
 const create = async (code) => {
   try {
     const response = await api.post(`api/stock-ins`, { kanban_code: code });

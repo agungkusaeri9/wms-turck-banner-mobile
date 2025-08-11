@@ -1,5 +1,5 @@
 // app/routes/AppRoutes.js
-import React, { useContext } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { createStackNavigator } from "@react-navigation/stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import {
@@ -8,7 +8,14 @@ import {
   DrawerItem,
 } from "@react-navigation/drawer";
 import { Ionicons } from "@expo/vector-icons";
-import { View, Text, Image, ActivityIndicator, StyleSheet } from "react-native";
+import {
+  View,
+  Text,
+  Image,
+  ActivityIndicator,
+  StyleSheet,
+  TouchableOpacity, // <-- penting untuk hamburger
+} from "react-native";
 
 import OnboardingScreen from "../screens/OnboardingScreen";
 import LoginScreen from "../screens/LoginScreen";
@@ -18,42 +25,56 @@ import HomeScreen from "../screens/HomeScreen";
 import BalanceScreen from "../screens/BalanceScreen";
 import LogoutScreen from "../screens/LogoutScreen";
 import SettingScreen from "../screens/SettingScreen";
+import StockOutScreen from "../screens/StockOutScreen";
 
 import { theme } from "../core/theme";
 import { AuthContext } from "../context/authContext";
+import { getToken } from "../utils/secureStore";
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
 const Drawer = createDrawerNavigator();
 
-// ====== Bottom Tabs ======
+/* ================= Bottom Tabs ================= */
 function MyTabs() {
   return (
     <Tab.Navigator
       initialRouteName="Home"
-      screenOptions={{
+      screenOptions={({ navigation }) => ({
         tabBarStyle: { height: 60, backgroundColor: "#fff" },
         headerShown: true,
-      }}
+        // Hamburger untuk semua tab:
+        headerLeft: () => (
+          <TouchableOpacity
+            style={{ paddingHorizontal: 12 }}
+            onPress={() => navigation.getParent()?.openDrawer()}
+          >
+            <Ionicons name="menu" size={22} />
+          </TouchableOpacity>
+        ),
+      })}
     >
       <Tab.Screen
         name="Stock In"
         component={StockInScreen}
         options={{
           tabBarIcon: ({ color }) => (
-            <Ionicons name="arrow-up" size={18} color={color} />
+            <Ionicons name="arrow-down-circle-outline" size={18} color={color} />
           ),
           tabBarLabelStyle: { fontSize: 9 },
+          title: "Stock In",
         }}
       />
+
       <Tab.Screen
         name="Stock Out"
-        component={StockInScreen}
+        component={StockOutScreen}
         options={{
           tabBarIcon: ({ color }) => (
-            <Ionicons name="arrow-up" size={18} color={color} />
+            <Ionicons name="arrow-up-circle-outline" size={18} color={color} />
           ),
           tabBarLabelStyle: { fontSize: 9 },
+          title: "Stock Out",
         }}
       />
 
@@ -61,42 +82,44 @@ function MyTabs() {
         name="Home"
         component={HomeScreen}
         options={{
-          headerShown: false,
           tabBarIcon: ({ color }) => (
-            <Ionicons name="home" size={18} color={color} />
+            <Ionicons name="home-outline" size={18} color={color} />
           ),
           tabBarLabelStyle: { fontSize: 9 },
+          title: "Home",
         }}
       />
+
       <Tab.Screen
         name="Shoping List"
         component={ShoppingListScreen}
         options={{
           tabBarIcon: ({ color }) => (
-            <Ionicons name="arrow-down" size={18} color={color} />
+            <Ionicons name="list-outline" size={18} color={color} />
           ),
           tabBarLabelStyle: { fontSize: 9 },
+          title: "Shopping List",
         }}
       />
+
       <Tab.Screen
         name="Balance"
         component={BalanceScreen}
         options={{
-          headerShown: false,
           tabBarIcon: ({ color }) => (
             <Ionicons name="scale-outline" size={18} color={color} />
           ),
           tabBarLabelStyle: { fontSize: 9 },
+          title: "Balance",
         }}
       />
-
     </Tab.Navigator>
   );
 }
 
-// ====== Custom Drawer Content ======
+/* ============== Custom Drawer Content ============== */
 function CustomDrawerContent(props) {
-  const { user } = useContext(AuthContext); // pastikan AuthContext punya data user
+  const { user } = useContext(AuthContext);
 
   return (
     <DrawerContentScrollView {...props}>
@@ -106,9 +129,7 @@ function CustomDrawerContent(props) {
           style={styles.profileImage}
         />
         <Text style={styles.profileName}>{user?.name || "User Name"}</Text>
-        <Text style={styles.profileEmail}>
-          {user?.email || "user@email.com"}
-        </Text>
+        <Text style={styles.profileEmail}>{user?.email || "user@email.com"}</Text>
       </View>
 
       <DrawerItem
@@ -136,12 +157,12 @@ function CustomDrawerContent(props) {
   );
 }
 
-// ====== Drawer Navigator ======
+/* ================= Drawer Navigator ================= */
 function MyDrawer() {
   return (
     <Drawer.Navigator
       drawerContent={(props) => <CustomDrawerContent {...props} />}
-      screenOptions={{ headerShown: false }}
+      screenOptions={{ headerShown: false, headerTintColor: 'white' }}
     >
       <Drawer.Screen name="MainTabs" component={MyTabs} />
       <Drawer.Screen name="Settings" component={SettingScreen} />
@@ -150,9 +171,28 @@ function MyDrawer() {
   );
 }
 
-// ====== Root Stack ======
+/* ================= Root Stack ================= */
 export default function AppRoutes() {
+  const [config, setConfig] = useState(null);
   const { token, loading } = useContext(AuthContext);
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      try {
+        const t = await getToken();
+        if (isMounted) {
+          setConfig(t);
+          console.log({ token: t });
+        }
+      } catch (err) {
+        console.error("Gagal get config", err);
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   if (loading) {
     return (
@@ -163,7 +203,7 @@ export default function AppRoutes() {
   }
 
   return (
-    <Stack.Navigator initialRouteName={token ? "Main" : "OnboardingScreen"}>
+    <Stack.Navigator initialRouteName={token ? "Main" : "Main"}>
       <Stack.Screen
         name="OnboardingScreen"
         component={OnboardingScreen}
@@ -180,15 +220,12 @@ export default function AppRoutes() {
           headerTitleStyle: { fontWeight: "bold" },
         }}
       />
-      <Stack.Screen
-        name="Main"
-        component={MyDrawer}
-        options={{ headerShown: false }}
-      />
+      <Stack.Screen name="Main" component={MyDrawer} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
 }
 
+/* ================= Styles ================= */
 const styles = StyleSheet.create({
   profileContainer: {
     alignItems: "center",
@@ -197,18 +234,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#eee",
     marginBottom: 10,
   },
-  profileImage: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    marginBottom: 10,
-  },
-  profileName: {
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  profileEmail: {
-    fontSize: 12,
-    color: "#888",
-  },
+  profileImage: { width: 80, height: 80, borderRadius: 40, marginBottom: 10 },
+  profileName: { fontSize: 16, fontWeight: "bold" },
+  profileEmail: { fontSize: 12, color: "#888" },
 });

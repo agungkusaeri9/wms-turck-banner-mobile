@@ -17,8 +17,12 @@ export const saveToken = async (token) => {
   await SecureStore.setItemAsync("token", token);
 };
 
+export const getToken = async () => {
+  await SecureStore.getItemAsync("token");
+};
+
 export const saveUser = async (user) => {
-  console.log(user);
+  // console.log(user);
 
   await SecureStore.setItemAsync("user", user);
 };

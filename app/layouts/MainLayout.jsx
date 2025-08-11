@@ -12,7 +12,7 @@ function MainLayout({ children }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 40,
+    paddingTop: 20,
     paddingRight: 10,
     paddingBottom: 10,
     paddingLeft: 10,

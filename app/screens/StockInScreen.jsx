@@ -4,34 +4,126 @@ import {
   Text,
   TouchableOpacity,
   ActivityIndicator,
-  ToastAndroid,
   StyleSheet,
-  Platform,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import MainLayout from "../layouts/MainLayout";
-import Header from "../components/Header";
-import { checkQrCode, stockInCreate } from "../services/apiService";
 import * as Speech from "expo-speech";
 import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
+import materialService from "../services/materialService";
+import stockInService from "../services/stockInService";
+import { theme } from "../core/theme";
 
 const speak = (text, options) => {
   Speech.stop();
   Speech.speak(text, options);
 };
 
-export default function StockInScreen({ navigation }) {
+/* ---------- Reusable Scan Modal (JS) ---------- */
+function ScanModal({ visible, mode, title, loading, onClose, onScan }) {
   const [permission, requestPermission] = useCameraPermissions();
+  const [scanInput, setScanInput] = useState("");
+  const firedRef = useRef(false);
+
+  useEffect(() => {
+    if (visible) {
+      firedRef.current = false;
+      setScanInput("");
+    }
+  }, [visible]);
+
+  const handleBarcodeScanned = ({ data }) => {
+    if (!data || firedRef.current) return;
+    firedRef.current = true;
+    onScan(String(data));
+    setTimeout(() => (firedRef.current = false), 1200);
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalCard}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>{title}</Text>
+            <TouchableOpacity onPress={onClose} style={styles.iconBtn}>
+              <Ionicons name="close" size={22} />
+            </TouchableOpacity>
+          </View>
+
+          {mode === "qr" ? (
+            <View style={{ width: "100%" }}>
+              {!permission ? (
+                <View style={styles.permissionBox}>
+                  <ActivityIndicator />
+                </View>
+              ) : !permission.granted ? (
+                <View style={styles.permissionBox}>
+                  <Text style={{ textAlign: "center", marginBottom: 12 }}>
+                    Aplikasi butuh izin kamera untuk memindai QR.
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.primaryBtn}
+                    onPress={requestPermission}
+                  >
+                    <Text style={styles.primaryBtnText}>Izinkan Kamera</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <CameraView
+                  style={styles.modalCamera}
+                  barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                  onBarcodeScanned={loading ? undefined : handleBarcodeScanned}
+                />
+              )}
+            </View>
+          ) : (
+            <KeyboardAvoidingView
+              behavior={Platform.OS === "ios" ? "padding" : undefined}
+              style={{ width: "100%" }}
+            >
+              <Text style={styles.helperText}>
+                Arahkan scanner fisik ke kolom ini, atau ketik manual barcode.
+              </Text>
+              <TextInput
+                value={scanInput}
+                onChangeText={(t) => {
+                  setScanInput(t);
+                  if (t.length >= 3) {
+                    onScan(t);
+                    setScanInput("");
+                  }
+                }}
+                autoFocus
+                placeholder="Masukkan / Scan Barcode"
+                style={styles.barcodeInput}
+                blurOnSubmit={false}
+              />
+            </KeyboardAvoidingView>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/* ---------------- Main Screen (JS) ---------------- */
+export default function StockInScreen({ navigation }) {
   const [step, setStep] = useState("part"); // 'part' | 'rack' | 'done'
   const [isLoading, setIsLoading] = useState(false);
   const socketRef = useRef(null);
   const [wsData, setWsData] = useState(null);
-  const [isStockInSuccess, setIsStockInSuccess] = useState(false);
-  const [lastStockInTime, setLastStockInTime] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [lastStockInTime, setLastStockInTime] = useState(0);
   const [websocketUrl, setWebsocketUrl] = useState("");
 
   const [partDetail, setPartDetail] = useState({
@@ -43,7 +135,9 @@ export default function StockInScreen({ navigation }) {
     device_id: null,
   });
   const [rackDetail, setRackDetail] = useState({ code: "-" });
-  const [kanbanCode, setKanbanCode] = useState(null);
+
+  const [scanType, setScanType] = useState("qr"); // 'qr' | 'barcode'
+  const [showScanModal, setShowScanModal] = useState(false);
 
   const [alert, setAlert] = useState({
     show: false,
@@ -52,76 +146,67 @@ export default function StockInScreen({ navigation }) {
     type: "success", // 'success' | 'error'
   });
 
-  const [scanType, setScanType] = useState("qr"); // 'qr' atau 'barcode'
-  const [scanInput, setScanInput] = useState("");
-  const inputRef = useRef(null);
-
   const showAlert = (type, title, message) => {
     setAlert({ show: true, title, message, type });
     speak(message, { language: "id-ID" });
-    setTimeout(() => {
-      setAlert((a) => ({ ...a, show: false }));
-    }, 3000);
+    setTimeout(() => setAlert((a) => ({ ...a, show: false })), 2500);
   };
 
-  // Ambil scanType dari SecureStore saat mount
   useEffect(() => {
     (async () => {
       const storedType = await SecureStore.getItemAsync("scan_type");
-      const websocket = await SecureStore.getItemAsync("websocket_url");
-      setWebsocketUrl(websocket);
-      if (storedType === "barcode" || storedType === "qr") {
+      const websocket = await SecureStore.getItemAsync("websocketUrl");
+      setWebsocketUrl(websocket || "");
+      if (storedType === "barcode" || storedType === "qr")
         setScanType(storedType);
-      }
     })();
   }, []);
 
-  React.useLayoutEffect(() => {
+  useEffect(() => {
     navigation.setOptions({
       headerShown: true,
       title: "Stock In",
-      headerStyle: { backgroundColor: "black" },
+      headerStyle: { backgroundColor: theme.colors.navbarPrimary },
       headerTintColor: "#fff",
       headerTitleStyle: { fontWeight: "bold" },
     });
   }, [navigation]);
 
-  // Step 1: Scan Part
-  const handleScanPart = async ({ data }) => {
-    if (!data) return;
+  /* --------- Scan handlers --------- */
+  const subscribeSocketOnce = () => {
+    if (!websocketUrl || socketRef.current) return;
+    const socket = new WebSocket(websocketUrl);
+    socketRef.current = socket;
+
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ action: "subscribe", topic: "stock-in" }));
+    };
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        setWsData(data);
+      } catch {}
+    };
+    socket.onerror = () => {};
+    socket.onclose = () => {
+      socketRef.current = null;
+    };
+  };
+
+  const handleScanPart = async (payload) => {
+    if (!payload) return;
     setIsLoading(true);
     try {
-      const socket = new WebSocket(websocketUrl);
-      socketRef.current = socket;
-      socket.onopen = () => {
-        socket.send(
-          JSON.stringify({
-            action: "subscribe",
-            topic: "stock-in",
-          })
-        );
-        console.log("Successfully subscribed stock in to web socket");
-      };
+      subscribeSocketOnce();
 
-      socket.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          setWsData(data);
-          console.log("data :", data);
-        } catch (e) {
-          console.log("Invalid WS data stock in ", event.data);
-        }
-      };
-      socket.onerror = (error) => {
-        console.log("WebSocket stock in error:", error);
-      };
-      socket.onclose = () => {
-        console.log("WebSocket stock in closed");
-      };
-
-      setKanbanCode(data);
-      const response = await checkQrCode(data);
+      const response = await materialService.checkQrCode(payload);
       const d = response.data;
+
+      // if (d.stock_in_quantity < 1) {
+      //   showAlert("error", "Gagal", "Stok Material tidak tersedia");
+      //   return;
+      // }
+
       setPartDetail({
         code: d.code,
         description: d.description,
@@ -130,46 +215,86 @@ export default function StockInScreen({ navigation }) {
         quantity: d.stock_in_quantity,
         device_id: d.rack.device_id || null,
       });
+
       showAlert(
         "success",
         "Berhasil",
-        "Scan Material Berhasil. Selanjutnya Scan Rak"
+        "Scan Material Berhasil. Selanjutnya scan Rak."
       );
       setStep("rack");
-      setTimeout(() => setIsLoading(false), 2000);
-      return;
     } catch (e) {
+      // console.log("error", e);
       speak(`${e?.message}`, { language: "id-ID" });
       showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
+    } finally {
       setIsLoading(false);
+      setShowScanModal(false);
     }
   };
 
-  // Step 2: Scan Rack
-  const handleScanRack = ({ data }) => {
-    if (!data) return;
+  const handleScanRack = async (payload) => {
+    if (!payload) return;
     setIsLoading(true);
-    if (data !== partDetail.rackCode) {
-      // speak(`Rak Salah!`, { language: "id-ID" });
-      // showAlert("error", "Gagal", "Rak salah");
-      setTimeout(() => setIsLoading(false), 2000);
+
+    if (payload !== partDetail.rackCode) {
+      showAlert("error", "Gagal", "Rak salah");
       return;
     }
-    setRackDetail({ code: data });
-    setTimeout(() => {
+    try {
+      setRackDetail({ code: payload });
+      await handleStockInCreate(); // lanjut submit
+    } catch (e) {
+      // console.log("error disini", e);
+      showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
+    } finally {
       setIsLoading(false);
-      handleStockInCreate(); // langsung stock in
-    }, 2000);
+      setShowScanModal(false);
+    }
   };
 
-  // Step 3: Submit
   const handleStockInCreate = async () => {
-    if (isSubmitting) return; // Cegah double submit
+    // console.log("[CREATE] enter handleStockInCreate");
+    if (isSubmitting) {
+      // console.log("[CREATE] early return: isSubmitting=true");
+      return;
+    }
+
     setIsSubmitting(true);
     setIsLoading(true);
+
     try {
-      await stockInCreate(partDetail.code);
-      setKanbanCode(null);
+      // console.log("[CREATE] partDetail =", JSON.stringify(partDetail));
+      // console.log("[CREATE] typeof stockInService =", typeof stockInService);
+      // console.log(
+      //   "[CREATE] methods on stockInService =",
+      //   Object.keys(stockInService || {})
+      // );
+      // console.log(
+      //   "[CREATE] typeof stockInService.create =",
+      //   typeof stockInService?.create
+      // );
+
+      if (!partDetail?.code || partDetail.code === "-") {
+        throw new Error("Kode material kosong. Ulangi scan material.");
+      }
+
+      // DEBUG: kalau create bukan function, langsung errorin di sini
+      if (typeof stockInService?.create !== "function") {
+        throw new Error(
+          "stockInService.create is not a function (cek import/export)."
+        );
+      }
+
+      // console.log("[CREATE] calling API with code =", partDetail.code);
+      const responseCreate = await stockInService.create(partDetail.code);
+
+      // console.log("[CREATE] responseCreate.status =", responseCreate?.status);
+      // console.log(
+      //   "[CREATE] responseCreate.data =",
+      //   JSON.stringify(responseCreate?.data)
+      // );
+
+      // reset state
       setPartDetail({
         code: "-",
         description: "-",
@@ -180,22 +305,67 @@ export default function StockInScreen({ navigation }) {
       });
       setRackDetail({ code: "-" });
       setStep("part");
-      setIsStockInSuccess(true);
+
       showAlert("success", "Berhasil", "Stock In berhasil dilakukan.");
-      // speak(`Stock In berhasil.`, { language: "id-ID" });
     } catch (e) {
-      speak(`Stock In gagal ${e.message}.`, { language: "id-ID" });
-      showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
+      // LOG LENGKAP
+      // console.log("[CREATE][ERROR] message =", e?.message);
+      // console.log("[CREATE][ERROR] status =", e?.response?.status);
+      // console.log(
+      //    "[CREATE][ERROR] data   =",
+      //   JSON.stringify(e?.response?.data)
+      // );
+      // console.log("[CREATE][ERROR] stack  =", e?.stack);
+
+      speak(`Stock In gagal ${e?.message ?? ""}.`, { language: "id-ID" });
+      showAlert(
+        "error",
+        "Gagal",
+        e?.response?.data?.message || e?.message || "Terjadi kesalahan"
+      );
       handleRefresh();
     } finally {
+      //  console.log("[CREATE] finally: reset loading/submitting");
       setIsLoading(false);
       setIsSubmitting(false);
     }
   };
 
-  // Fungsi reset/refresh
+  // const handleStockInCreate = async () => {
+  //   console.log("handleStockInCreate");
+  //   if (isSubmitting) return;
+  //   setIsSubmitting(true);
+  //   setIsLoading(true);
+  //   try {
+  //     console.log("partDetail.code", partDetail.code);
+  //     const responseCreate = await stockInService.create(partDetail.code);
+  //     console.log("responseCreate", responseCreate);
+
+  //     // reset state
+  //     setPartDetail({
+  //       code: "-",
+  //       description: "-",
+  //       specification: "-",
+  //       rackCode: "-",
+  //       quantity: null,
+  //       device_id: null,
+  //     });
+  //     setRackDetail({ code: "-" });
+  //     setStep("part");
+
+  //     showAlert("success", "Berhasil", "Stock In berhasil dilakukan.");
+  //   } catch (e) {
+  //     console.log("error disini 2", e);
+  //     speak(`Stock In gagal ${e.message}.`, { language: "id-ID" });
+  //     showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
+  //     handleRefresh();
+  //   } finally {
+  //     setIsLoading(false);
+  //     setIsSubmitting(false);
+  //   }
+  // };
+
   const handleRefresh = () => {
-    setKanbanCode(null);
     setPartDetail({
       code: "-",
       description: "-",
@@ -209,275 +379,236 @@ export default function StockInScreen({ navigation }) {
     setIsLoading(false);
   };
 
+  /* WebSocket auto-submit by device_id */
   useEffect(() => {
-    if (wsData && wsData.payload) {
-      if (wsData.payload.device_id == partDetail.device_id) {
+    if (wsData && wsData.payload && partDetail.device_id) {
+      if (wsData.payload.device_id === partDetail.device_id) {
         const now = Date.now();
         if (now - lastStockInTime > 5000 && !isSubmitting) {
           handleStockInCreate();
           setLastStockInTime(now);
-          return;
-        }
-        return;
-      } else {
-        if (partDetail.device_id) {
-          // rack salah
-          // speak(`Rak Salah!`, { language: "id-ID" });
-          // showAlert("error", "Gagal", "Rak salah");
-
-          setTimeout(() => setIsLoading(false), 2000);
-          return;
         }
       }
     }
-  }, [wsData, isStockInSuccess]);
+  }, [wsData, partDetail.device_id, lastStockInTime, isSubmitting]);
 
-  // Auto focus input barcode jika scanType barcode dan step berubah
-  useEffect(() => {
-    if (scanType === "barcode" && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [scanType, step]);
+  /* ---------- UI ---------- */
+  const headerStatus = (
+    <View style={styles.headerRow}>
+      {/* <View style={{ flex: 1 }}>
+        <Text style={styles.title}>Stock In</Text>
+        <Text style={styles.subtitle}>
+          {step === "part" ? "Langkah 1: Scan Material" : "Langkah 2: Scan Rak"}
+        </Text>
+      </View> */}
 
-  if (!permission) return <View />;
-  if (!permission.granted) {
-    return (
-      <View style={styles.container}>
-        <Text>We need your permission to show the camera</Text>
+      <View style={styles.toggleGroup}>
         <TouchableOpacity
-          onPress={requestPermission}
-          style={{ backgroundColor: "green", padding: 10, borderRadius: 5 }}
+          style={[
+            styles.toggleBtn,
+            scanType === "qr" && styles.toggleBtnActive,
+          ]}
+          onPress={async () => {
+            setScanType("qr");
+            await SecureStore.setItemAsync("scan_type", "qr");
+          }}
         >
-          <Text style={{ color: "#fff" }}>Grant Permission</Text>
+          <Ionicons
+            name={scanType === "qr" ? "camera" : "camera-outline"}
+            size={16}
+            style={{ marginRight: 6 }}
+          />
+          <Text
+            style={[
+              styles.toggleText,
+              scanType === "qr" && styles.toggleTextActive,
+            ]}
+          >
+            Kamera
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.toggleBtn,
+            scanType === "barcode" && styles.toggleBtnActive,
+          ]}
+          onPress={async () => {
+            setScanType("barcode");
+            await SecureStore.setItemAsync("scan_type", "barcode");
+          }}
+        >
+          <Ionicons
+            name={scanType === "barcode" ? "barcode" : "barcode-outline"}
+            size={16}
+            style={{ marginRight: 6 }}
+          />
+          <Text
+            style={[
+              styles.toggleText,
+              scanType === "barcode" && styles.toggleTextActive,
+            ]}
+          >
+            Scanner
+          </Text>
         </TouchableOpacity>
       </View>
-    );
-  }
+    </View>
+  );
 
   return (
     <MainLayout>
-      {/* <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingHorizontal: 10,
-          marginTop: 10,
-          marginBottom: 10,
-        }}
-      >
-        <Text style={{ fontSize: 22, fontWeight: "bold", color: "#1976d2" }}>
-          Stock In - Scan QR
-        </Text>
-        <TouchableOpacity onPress={handleRefresh} disabled={isLoading}>
-          <Text style={{ fontSize: 22 }}>{isLoading ? "⏳" : "🔄"}</Text>
-        </TouchableOpacity>
-      </View> */}
       <View style={styles.container}>
-        {/* Pilihan tipe scan */}
-        <View
-          style={{
-            flexDirection: "row",
-            marginBottom: 12,
-            gap: 3,
-            justifyContent: "center",
-          }}
-        >
-          <TouchableOpacity
-            style={[
-              styles.scanTypeBtn,
-              scanType === "qr" && styles.scanTypeBtnActive,
-            ]}
-            onPress={() => setScanType("qr")}
-          >
-            <Text
-              style={
-                scanType === "qr"
-                  ? styles.scanTypeTextActive
-                  : styles.scanTypeText
-              }
-            >
-              Camera
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.scanTypeBtn,
-              scanType === "barcode" && styles.scanTypeBtnActive,
-            ]}
-            onPress={() => setScanType("barcode")}
-          >
-            <Text
-              style={
-                scanType === "barcode"
-                  ? styles.scanTypeTextActive
-                  : styles.scanTypeText
-              }
-            >
-              Scanner
-            </Text>
-          </TouchableOpacity>
-        </View>
-        {/* Card Area Scan */}
+        {headerStatus}
+
+        {/* Card aksi scan */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
             {step === "part"
               ? scanType === "qr"
-                ? "Scan QR Part"
-                : "Scan Barcode Part"
-              : step === "rack"
-              ? scanType === "qr"
-                ? "Scan QR Rack"
-                : "Scan Barcode Rack"
-              : "Konfirmasi"}
+                ? "Scan QR Material"
+                : "Scan Barcode Material"
+              : scanType === "qr"
+              ? "Scan QR Rak"
+              : "Scan Barcode Rak"}
           </Text>
-          {/* Jika scanType barcode, tampilkan input */}
-          {scanType === "barcode" && (
-            <TextInput
-              ref={inputRef}
-              value={scanInput}
-              onChangeText={(text) => {
-                setScanInput(text);
-                if (text.length > 2) {
-                  // minimal panjang barcode
-                  if (step === "part") {
-                    handleScanPart({ data: text });
-                    setTimeout(() => setScanInput(""), 1000); // jeda 1 detik baru reset input
-                  } else if (step === "rack") {
-                    handleScanRack({ data: text });
-                    setTimeout(() => setScanInput(""), 1000); // tambahkan delay juga di sini
-                  }
-                }
-              }}
-              style={{
-                borderWidth: 1,
-                borderColor: "#1976d2",
-                borderRadius: 8,
-                padding: 10,
-                marginBottom: 10,
-                width: 220,
-                fontSize: 18,
-                textAlign: "center",
-                backgroundColor: "#f9f9f9",
-              }}
-              placeholder={
-                step === "part" ? "Scan Barcode Part" : "Scan Barcode Rack"
-              }
-              autoFocus={true}
-              blurOnSubmit={false}
-              keyboardType="default"
-            />
-          )}
-          {/* Jika scanType qr, tampilkan kamera */}
-          {scanType === "qr" && (step === "part" || step === "rack") && (
-            <CameraView
-              style={styles.camera}
-              barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={
-                isLoading
-                  ? undefined
-                  : step === "part"
-                  ? handleScanPart
-                  : handleScanRack
-              }
-            />
-          )}
-          {/* {step === "done" && false && (
+
+          <View style={styles.actionRow}>
             <TouchableOpacity
-              style={styles.submitBtn}
-              onPress={handleStockInCreate}
+              style={[styles.primaryBtn, { flex: 1 }]}
+              onPress={() => setShowScanModal(true)}
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.submitBtnText}>Set Selesai</Text>
+                <>
+                  <Ionicons
+                    name="scan"
+                    size={18}
+                    color="#fff"
+                    style={{ marginRight: 8 }}
+                  />
+                  <Text style={styles.primaryBtnText}>
+                    {step === "part" ? "Scan Material" : "Scan Rak"}
+                  </Text>
+                </>
               )}
             </TouchableOpacity>
-          )} */}
+
+            <TouchableOpacity
+              style={styles.iconOnlyBtn}
+              onPress={handleRefresh}
+              disabled={isLoading}
+            >
+              <Ionicons name="refresh" size={18} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.progressRow}>
+            <View
+              style={[
+                styles.progressDot,
+                step === "part" && styles.progressDotActive,
+              ]}
+            />
+            <View
+              style={[
+                styles.progressDot,
+                step === "rack" && styles.progressDotActive,
+              ]}
+            />
+          </View>
         </View>
 
-        {/* Card Detail Produk */}
+        {/* Detail Produk */}
         <View style={styles.detailCard}>
-          <Text style={styles.detailTitle}>Detail Produk</Text>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Description</Text>
-            <Text style={styles.detailValue}>{partDetail.description}</Text>
+          <View style={styles.detailHeader}>
+            <Text style={styles.detailTitle}>Detail Material</Text>
+            {partDetail.code !== "-" && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{partDetail.code}</Text>
+              </View>
+            )}
           </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Specification</Text>
-            <Text style={styles.detailValue}>{partDetail.specification}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Rack Code</Text>
-            <Text style={styles.detailValue}>{partDetail.rackCode}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Quantity</Text>
-            <Text style={styles.detailValue}>{partDetail.quantity}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Rack QR</Text>
-            <Text style={styles.detailValue}>{rackDetail.code}</Text>
+
+          <View style={styles.detailGrid}>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Description</Text>
+              <Text style={styles.detailValue}>{partDetail.description}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Specification</Text>
+              <Text style={styles.detailValue}>{partDetail.specification}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Rack Code</Text>
+              <Text style={styles.detailValue}>{partDetail.rackCode}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Quantity</Text>
+              <Text style={styles.detailValue}>
+                {partDetail.quantity === null ? "-" : partDetail.quantity}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Rack QR</Text>
+              <Text style={styles.detailValue}>{rackDetail.code}</Text>
+            </View>
           </View>
         </View>
       </View>
+
+      {/* Modal Scan */}
+      <ScanModal
+        visible={showScanModal}
+        mode={scanType}
+        title={
+          step === "part"
+            ? scanType === "qr"
+              ? "Pindai QR Material"
+              : "Pindai Barcode Material"
+            : scanType === "qr"
+            ? "Pindai QR Rak"
+            : "Pindai Barcode Rak"
+        }
+        loading={isLoading}
+        onClose={() => setShowScanModal(false)}
+        onScan={(payload) => {
+          if (step === "part") handleScanPart(payload);
+          else handleScanRack(payload);
+        }}
+      />
+
+      {/* Toast Modal simple */}
       {alert.show && (
-        <Modal
-          transparent
-          animationType="fade"
-          visible={alert.show}
-          onRequestClose={() => setAlert((a) => ({ ...a, show: false }))}
-        >
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: "rgba(0,0,0,0.3)",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
+        <Modal transparent animationType="fade" visible={alert.show}>
+          <View style={styles.toastBackdrop}>
             <View
-              style={{
-                backgroundColor: "#fff",
-                borderRadius: 16,
-                padding: 24,
-                minWidth: 250,
-                alignItems: "center",
-                borderColor: alert.type === "success" ? "#2e7d32" : "#c62828",
-                borderWidth: 2,
-              }}
+              style={[
+                styles.toastCard,
+                {
+                  borderColor: alert.type === "success" ? "#2e7d32" : "#c62828",
+                },
+              ]}
             >
-              {alert.type === "success" ? (
-                <Ionicons
-                  name="checkmark-circle"
-                  size={48}
-                  color="#2e7d32"
-                  style={{ marginBottom: 8 }}
-                />
-              ) : (
-                <Ionicons
-                  name="close-circle"
-                  size={48}
-                  color="#c62828"
-                  style={{ marginBottom: 8 }}
-                />
-              )}
+              <Ionicons
+                name={
+                  alert.type === "success" ? "checkmark-circle" : "close-circle"
+                }
+                size={48}
+                color={alert.type === "success" ? "#2e7d32" : "#c62828"}
+                style={{ marginBottom: 8 }}
+              />
               <Text
-                style={{
-                  fontSize: 20,
-                  fontWeight: "bold",
-                  color: alert.type === "success" ? "#2e7d32" : "#c62828",
-                  marginBottom: 8,
-                }}
+                style={[
+                  styles.toastTitle,
+                  { color: alert.type === "success" ? "#2e7d32" : "#c62828" },
+                ]}
               >
                 {alert.title}
               </Text>
-              <Text
-                style={{ fontSize: 16, color: "#333", textAlign: "center" }}
-              >
-                {alert.message}
-              </Text>
+              <Text style={styles.toastMessage}>{alert.message}</Text>
             </View>
           </View>
         </Modal>
@@ -486,92 +617,210 @@ export default function StockInScreen({ navigation }) {
   );
 }
 
+/* ---------------- Styles ---------------- */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
-    backgroundColor: "#f6f8fa",
+    paddingHorizontal: 14,
+    // backgroundColor: "#f6f8fa",
+    gap: 16,
   },
+
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#111827",
+  },
+  subtitle: {
+    marginTop: 2,
+    color: "#6b7280",
+  },
+
+  toggleGroup: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  toggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: "#1976d2",
+    borderRadius: 999,
+  },
+  toggleBtnActive: {
+    backgroundColor: "#1976d2",
+  },
+  toggleText: {
+    fontWeight: "700",
+    color: "#1976d2",
+  },
+  toggleTextActive: {
+    color: "#fff",
+  },
+
   card: {
     backgroundColor: "#fff",
     borderRadius: 16,
     padding: 16,
-    marginBottom: 16,
-    alignItems: "center",
     shadowColor: "#000",
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 3,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginBottom: 12,
-    color: "#333",
-  },
-  camera: {
-    width: 250,
-    height: 250,
-    borderRadius: 12,
-    overflow: "hidden",
-    backgroundColor: "#000",
-    marginBottom: 10,
-  },
-  submitBtn: {
-    backgroundColor: "#007bff",
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-    borderRadius: 8,
-    marginTop: 10,
-  },
-  submitBtnText: {
-    color: "#fff",
-    fontWeight: "bold",
     fontSize: 16,
+    fontWeight: "700",
+    color: "#111827",
+    marginBottom: 12,
   },
+  actionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  primaryBtn: {
+    backgroundColor: "#1976d2",
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
+  },
+  primaryBtnText: { color: "#fff", fontWeight: "800" },
+  iconOnlyBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#fff",
+  },
+
+  progressRow: {
+    marginTop: 14,
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "center",
+  },
+  progressDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 6,
+    backgroundColor: "#e5e7eb",
+  },
+  progressDotActive: {
+    backgroundColor: "#1976d2",
+  },
+
   detailCard: {
     backgroundColor: "#fff",
     borderRadius: 16,
     padding: 16,
     shadowColor: "#000",
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
   },
+  detailHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
   detailTitle: {
     fontSize: 16,
-    fontWeight: "bold",
-    marginBottom: 10,
-    color: "#333",
+    fontWeight: "800",
+    color: "#111827",
   },
-  detailRow: {
-    flexDirection: "row",
-    marginBottom: 6,
+  badge: {
+    backgroundColor: "#eef2ff",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
   },
-  detailLabel: {
-    width: 110,
-    fontWeight: "bold",
-    color: "#555",
-  },
-  detailValue: {
+  badgeText: { color: "#4338ca", fontWeight: "700" },
+
+  detailGrid: { gap: 8, marginTop: 6 },
+  detailRow: { flexDirection: "row" },
+  detailLabel: { width: 110, color: "#6b7280", fontWeight: "700" },
+  detailValue: { flex: 1, color: "#111827" },
+
+  /* Modal */
+  modalBackdrop: {
     flex: 1,
-    color: "#222",
+    backgroundColor: "rgba(0,0,0,0.35)",
+    justifyContent: "flex-end",
   },
-  scanTypeBtn: {
-    padding: 12,
+  modalCard: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 16,
+    paddingBottom: 24,
+    minHeight: 340,
+    alignItems: "center",
+    gap: 12,
+  },
+  modalHeader: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  modalTitle: { fontSize: 16, fontWeight: "800" },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#f3f4f6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  permissionBox: { width: "100%", alignItems: "center", paddingVertical: 16 },
+  modalCamera: {
+    width: "100%",
+    height: 260,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: "#000",
+  },
+  helperText: { color: "#6b7280", marginBottom: 10 },
+  barcodeInput: {
     borderWidth: 1,
     borderColor: "#1976d2",
-    borderRadius: 8,
+    backgroundColor: "#f9fafb",
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 18,
+    textAlign: "center",
   },
-  scanTypeBtnActive: {
-    backgroundColor: "#1976d2",
+
+  /* Toast */
+  toastBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.3)",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  scanTypeText: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#1976d2",
+  toastCard: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 20,
+    minWidth: 260,
+    alignItems: "center",
+    borderWidth: 2,
   },
-  scanTypeTextActive: {
-    color: "#fff",
-  },
+  toastTitle: { fontSize: 18, fontWeight: "800", marginBottom: 6 },
+  toastMessage: { textAlign: "center", color: "#374151" },
 });

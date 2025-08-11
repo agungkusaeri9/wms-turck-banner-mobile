@@ -8,8 +8,9 @@ import { useFocusEffect } from "@react-navigation/native";
 import materialService from "../services/materialService";
 import workOrderService from "../services/workOrderService.js";
 import { getUser as getStoredUser } from "../utils/authStorage";
+import { theme } from "../core/theme.js";
 
-export default function HomeScreen() {
+export default function HomeScreen({ navigation }) {
   const [user, setUser] = useState([]);
   const [info, setInfo] = useState({
     material: 0,
@@ -52,11 +53,22 @@ export default function HomeScreen() {
   //   setIsLoading(false);
   // };
 
+  useEffect(() => {
+    navigation.setOptions({
+      headerShown: true,
+      title: "Dashboard",
+      headerStyle: { backgroundColor: theme.colors.navbarPrimary },
+      headerTintColor: "#fff",
+      headerTitleStyle: { fontWeight: "bold" },
+    });
+  }, [navigation]);
+
   return (
     <MainLayout>
       <View
         style={{
           flex: 1,
+          // paddingTop: 10,
           justifyContent: "center",
           alignItems: "center",
           alignSelf: "center",
@@ -64,7 +76,7 @@ export default function HomeScreen() {
           padding: "auto",
         }}
       >
-        <Logo />
+        {/* <Logo /> */}
         <Text style={{ fontSize: 18, marginVertical: 10 }}>
           Selamat Datang {user.name}
         </Text>

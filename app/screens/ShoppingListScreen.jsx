@@ -13,11 +13,12 @@ import {
 } from "react-native";
 import MainLayout from "../layouts/MainLayout";
 import Header from "../components/Header";
-
+import * as SecureStore from "expo-secure-store";
 import { Picker } from "@react-native-picker/picker";
 import * as Speech from "expo-speech";
 import { Ionicons } from "@expo/vector-icons";
 import workOrderService from "../services/workOrderService";
+import { theme } from "../core/theme";
 
 export default function ShoppingListScreen({ navigation }) {
   const [step, setStep] = useState("select"); // 'select' | 'list'
@@ -107,9 +108,9 @@ export default function ShoppingListScreen({ navigation }) {
       ToastAndroid.show("Gagal refresh data", ToastAndroid.SHORT);
     } finally {
       setRefreshing(false);
-      if (!hasError) {
-        ToastAndroid.show("Data berhasil diperbarui", ToastAndroid.SHORT);
-      }
+      // if (!hasError) {
+      //   ToastAndroid.show("Data berhasil diperbarui", ToastAndroid.SHORT);
+      // }
     }
   };
 
@@ -130,7 +131,9 @@ export default function ShoppingListScreen({ navigation }) {
           socketRef.current.close();
           socketRef.current = null;
         }
-        const socket = new WebSocket(`ws://192.168.245.239:3001`);
+        const websocketUrl = await SecureStore.getItemAsync("websocketUrl");
+        console.log("websocketUrl", websocketUrl);
+        const socket = new WebSocket(websocketUrl);
         socketRef.current = socket;
         socket.onopen = () => {
           socket.send(
@@ -139,22 +142,22 @@ export default function ShoppingListScreen({ navigation }) {
               topic: response.data.code,
             })
           );
-          console.log("Successfully subscribed to web socket");
+          // console.log("Successfully subscribed to web socket");
         };
         socket.onmessage = (event) => {
           try {
             const data = JSON.parse(event.data);
             setWsData(data);
-            console.log("data :", data);
+            // console.log("data :", data);
           } catch (e) {
-            console.log("Invalid WS data", event.data);
+            // console.log("Invalid WS data", event.data);
           }
         };
         socket.onerror = (error) => {
-          console.log("WebSocket error:", error);
+          // console.log("WebSocket error:", error);
         };
         socket.onclose = () => {
-          console.log("WebSocket closed");
+          // console.log("WebSocket closed");
         };
       } else {
         ToastAndroid.show(
@@ -290,7 +293,7 @@ export default function ShoppingListScreen({ navigation }) {
     navigation.setOptions({
       headerShown: true,
       title: "Shoping List",
-      headerStyle: { backgroundColor: "black" },
+      headerStyle: { backgroundColor: theme.colors.navbarPrimary },
       headerTintColor: "#fff",
       headerTitleStyle: { fontWeight: "bold" },
     });
@@ -308,19 +311,19 @@ export default function ShoppingListScreen({ navigation }) {
         }}
       >
         {/* Tombol 1 */}
-        <TouchableOpacity onPress={() => console.log("waiting")}>
+        {/* <TouchableOpacity onPress={() => console.log("waiting")}>
           <Text style={{ color: "white" }}>Waiting</Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         {/* Tombol 2 */}
-        <TouchableOpacity onPress={() => console.log("inProgress")}>
+        {/* <TouchableOpacity onPress={() => console.log("inProgress")}>
           <Text style={{ color: "white" }}>In Progress</Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         {/* Tombol 3 */}
-        <TouchableOpacity onPress={() => console.log("completed")}>
+        {/* <TouchableOpacity onPress={() => console.log("completed")}>
           <Text style={{ color: "white" }}>Completed</Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
       </View>
       <ScrollView
         style={{ flex: 1 }}
@@ -630,7 +633,7 @@ export default function ShoppingListScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingHorizontal: 16,
+    // paddingHorizontal: 16,
     // backgroundColor: "#f6f8fa",
     // minHeight: "100%",
     // paddingBottom: 20,

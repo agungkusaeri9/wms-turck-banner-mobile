@@ -1,9 +1,11 @@
-const create = async (code, qty) => {
+import api from "../utils/api";
+
+const create = async (form) => {
   try {
-    const response = await api.post(`api/stock-out/create`, { code, qty });
+    const response = await api.post(`api/stock-outs`, form);
     return response.data;
   } catch (error) {
-    return error.response?.data;
+    throw error.response?.data;
   }
 };
 

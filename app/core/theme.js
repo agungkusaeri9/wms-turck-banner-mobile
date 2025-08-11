@@ -8,7 +8,7 @@ export const theme = {
     primary: "#0B1492FF",
     secondary: "#1F2732",
     error: "#ED1C24",
-    navbarPrimary: "#010CA7FF",
+    navbarPrimary: "#7077DBFF",
     secondaryLight: "#EEEEEE",
     // Gray colors for backgrounds and cards
     gray: {

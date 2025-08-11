@@ -354,8 +354,8 @@ export default function ShoppingListScreen({ navigation }) {
         //   action: "subscribe",
         //   topic,
         // };
-
-        const socket = new WebSocket("ws://192.168.245.239:3001");
+        const websocketUrl = await SecureStore.getItemAsync("websocketUrl");
+        const socket = new WebSocket(websocketUrl);
         socketRef.current = socket;
         socket.onopen = () => {
           socket.send(

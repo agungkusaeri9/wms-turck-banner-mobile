@@ -62,7 +62,7 @@ export default function SettingScreen({ navigation }) {
     } catch (error) {
       toast("Gagal terhubung ke server");
       //   Toasts("error", "Gagal", "Gagal terhubung ke server");
-      console.log("Error ", error);
+      // console.log("Error ", error);
     } finally {
       setIsLoading(false);
     }

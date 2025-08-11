@@ -45,7 +45,6 @@ export default function LoginScreen({ navigation }) {
     try {
       setIsLoading(true);
       const response = await authService.login(email.value, password.value);
-      console.log("response : ", response);
       if (response.status == 422) {
         Object.keys(response.errors).forEach((key) => {
           const message = response.errors[key]?.[0];

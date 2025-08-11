@@ -18,7 +18,7 @@ import materialService from "../services/materialService";
 import { Ionicons } from "react-native-vector-icons";
 import { theme } from "../core/theme";
 
-function BalanceScreen() {
+function BalanceScreen({ navigation }) {
   const [products, setProducts] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
@@ -110,8 +110,18 @@ function BalanceScreen() {
     fetchProducts(limit, 1, searchQuery).finally(() => setRefreshing(false));
   }, [searchQuery]);
 
+  useEffect(() => {
+    navigation.setOptions({
+      headerShown: true,
+      title: "Balance",
+      headerStyle: { backgroundColor: theme.colors.navbarPrimary },
+      headerTintColor: "#fff",
+      headerTitleStyle: { fontWeight: "bold" },
+    });
+  }, [navigation]);
+
   return (
-    <View style={{ flex: 1, backgroundColor: "black" }}>
+    <View style={{ flex: 1 }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ flexGrow: 1 }}
@@ -122,7 +132,7 @@ function BalanceScreen() {
       >
         <View style={{ flex: 1 }}>
           {/* HEADER */}
-          <View style={styles.header}>
+          {/* <View style={styles.header}>
             <Text style={{ fontSize: 22, fontWeight: "600", color: "white" }}>
               Product List
             </Text>
@@ -133,7 +143,7 @@ function BalanceScreen() {
               style={{ marginRight: 15 }}
               onPress={() => setShowModal(true)}
             />
-          </View>
+          </View> */}
 
           {/* CONTENT BODY */}
           <View style={styles.contentBody}>
@@ -218,13 +228,13 @@ function BalanceScreen() {
 const styles = StyleSheet.create({
   contentBody: {
     flex: 1, // Gunakan flex 1 agar isi menyesuaikan tinggi layar
-    backgroundColor: "#F1F2F3FF",
+    // backgroundColor: "#F1F2F3FF",
     paddingHorizontal: 20,
     paddingTop: 20,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingBottom: 30,
-    marginTop: -10, // Agar sedikit naik menumpuk header
+    marginTop: 60, // Agar sedikit naik menumpuk header
   },
   headerCard: {
     flexDirection: "row",
