@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Wms",
-    "slug": "Wms",
+    "name": "Wms Turck Banner",
+    "slug": "wms-turck-banner",
     "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/logo.png",
@@ -23,7 +23,7 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.agungkusaeri9.Wms"
+      "package": "com.agungkusaeri9.wmsturckbanner"
     },
     "plugins": [
       [
@@ -55,8 +55,9 @@
     },
     "extra": {
       "eas": {
-        "projectId": "653303a6-4aa8-44fa-8772-d6b189a16403"
+        "projectId": "854b6e1b-7e15-4acd-88f4-18d66cca59c0"
       }
-    }
+    },
+    "owner": "agungkusaeri9"
   }
 }

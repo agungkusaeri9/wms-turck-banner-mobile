@@ -12,7 +12,6 @@ import {
   Text,
 } from "react-native";
 import AuthLayout from "../layouts/AuthLayout";
-import { isLogin } from "../middleware/authMiddleware";
 import ApiConfigModal from "../components/apiModalConfig";
 import React, { useContext, useState } from "react";
 import { AuthContext } from "../context/authContext";
@@ -21,24 +20,8 @@ export default function LoginScreen({ navigation }) {
   const { login } = useContext(AuthContext);
   const [showModal, setShowModal] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [email, setEmail] = useState({ value: "admin", error: "" });
+  const [email, setEmail] = useState({ value: "john", error: "" });
   const [password, setPassword] = useState({ value: "123123", error: "" });
-
-  // const CekLogin = async () => {
-  //   try {
-  //     const cek = await isLogin();
-  //     console.log("Check : ", cek);
-  //     if (cek) {
-  //       navigation.navigate("Main");
-  //     }
-  //   } catch (error) {
-  //     console.log("error login", error);
-  //   }
-  // };
-
-  // useEffect(() => {
-  //   CekLogin();
-  // }, []);
 
   const onLoginPressed = async () => {
     setIsLoading(true);
@@ -96,7 +79,7 @@ export default function LoginScreen({ navigation }) {
           <Text style={styles.title}>Warehouse Management System</Text>
         </View>
         <TextInput
-          label="Email"
+          label="Username"
           returnKeyType="next"
           value={email.value}
           onChangeText={(text) => setEmail({ value: text, error: "" })}

@@ -1,5 +1,5 @@
 // app/routes/AppRoutes.js
-import React, { useContext, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import { createStackNavigator } from "@react-navigation/stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import {
@@ -29,7 +29,9 @@ import StockOutScreen from "../screens/StockOutScreen";
 
 import { theme } from "../core/theme";
 import { AuthContext } from "../context/authContext";
-import { getToken } from "../utils/secureStore";
+import { getToken, getUser } from "../utils/secureStore";
+import { useFocusEffect } from "@react-navigation/native";
+import { StatusBar } from "expo-status-bar";
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -41,7 +43,17 @@ function MyTabs() {
     <Tab.Navigator
       initialRouteName="Home"
       screenOptions={({ navigation }) => ({
-        tabBarStyle: { height: 60, backgroundColor: "#fff" },
+        tabBarStyle: {
+          height: 60,
+          backgroundColor: "white",
+          // borderTopWidth: 1,
+          // position: "absolute",
+          elevation: 0,
+          // width: '90%',
+          // left: '5%',
+          // bottom: 10,
+          // borderRadius: 16,
+        },
         headerShown: true,
         // Hamburger untuk semua tab:
         headerLeft: () => (
@@ -117,23 +129,32 @@ function MyTabs() {
   );
 }
 
-/* ============== Custom Drawer Content ============== */
+
 function CustomDrawerContent(props) {
-  const { user } = useContext(AuthContext);
+  const [user, setUser] = useState({});
+
+  const getProfile = async () => {
+    const userProfile = await getUser();
+    console.log(userProfile)
+    setUser(userProfile);
+  }
+  useEffect(() => {
+    getProfile();
+  }, []);
 
   return (
     <DrawerContentScrollView {...props}>
       <View style={styles.profileContainer}>
         <Image
-          source={{ uri: user?.avatar || "https://i.pravatar.cc/100" }}
+          source={require("../../assets/images/avatar.png")}
           style={styles.profileImage}
         />
-        <Text style={styles.profileName}>{user?.name || "User Name"}</Text>
-        <Text style={styles.profileEmail}>{user?.email || "user@email.com"}</Text>
+        <Text style={styles.profileName}>{user?.name || "-"}</Text>
+        <Text style={styles.profileEmail}>{user?.role || "-"}</Text>
       </View>
 
       <DrawerItem
-        label="Home"
+        label="Dashboard"
         icon={({ color, size }) => (
           <Ionicons name="home-outline" size={size} color={color} />
         )}
@@ -157,7 +178,7 @@ function CustomDrawerContent(props) {
   );
 }
 
-/* ================= Drawer Navigator ================= */
+
 function MyDrawer() {
   return (
     <Drawer.Navigator
@@ -173,55 +194,52 @@ function MyDrawer() {
 
 /* ================= Root Stack ================= */
 export default function AppRoutes() {
-  const [config, setConfig] = useState(null);
-  const { token, loading } = useContext(AuthContext);
+  const [isToken, setIsToken] = useState(null);
+  // const { token, loading } = useContext(AuthContext);
 
-  useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      try {
-        const t = await getToken();
-        if (isMounted) {
-          setConfig(t);
-          console.log({ token: t });
+  useFocusEffect(
+    useCallback(() => {
+      let isMounted = true;
+      (async () => {
+        try {
+          const t = await getToken();
+          if (isMounted) {
+            setIsToken(t);
+          }
+        } catch (err) {
+          console.error("Gagal get config", err);
         }
-      } catch (err) {
-        console.error("Gagal get config", err);
-      }
-    })();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+      })();
+      return () => {
+        isMounted = false;
+      };
+    }, [])
+  );
 
-  if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
 
   return (
-    <Stack.Navigator initialRouteName={token ? "Main" : "Main"}>
-      <Stack.Screen
-        name="OnboardingScreen"
-        component={OnboardingScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="LoginScreen"
-        component={LoginScreen}
-        options={{
-          headerShown: true,
-          title: "Login",
-          headerStyle: { backgroundColor: theme.colors.navbarPrimary },
-          headerTintColor: "#fff",
-          headerTitleStyle: { fontWeight: "bold" },
-        }}
-      />
-      <Stack.Screen name="Main" component={MyDrawer} options={{ headerShown: false }} />
-    </Stack.Navigator>
+    <>
+      {/* <StatusBar style="light" translucent backgroundColor="transparent" /> */}
+      <Stack.Navigator initialRouteName={isToken ? "Main" : "OnboardingScreen"}>
+        <Stack.Screen
+          name="OnboardingScreen"
+          component={OnboardingScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="LoginScreen"
+          component={LoginScreen}
+          options={{
+            headerShown: true,
+            title: "Login",
+            headerStyle: { backgroundColor: theme.colors.navbarPrimary },
+            headerTintColor: "#fff",
+            headerTitleStyle: { fontWeight: "bold" },
+          }}
+        />
+        <Stack.Screen name="Main" component={MyDrawer} options={{ headerShown: false }} />
+      </Stack.Navigator>
+    </>
   );
 }
 
@@ -234,7 +252,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#eee",
     marginBottom: 10,
   },
-  profileImage: { width: 80, height: 80, borderRadius: 40, marginBottom: 10 },
+  profileImage: { width: 60, height: 60, borderRadius: 40, marginBottom: 10 },
   profileName: { fontSize: 16, fontWeight: "bold" },
   profileEmail: { fontSize: 12, color: "#888" },
 });

@@ -1,14 +1,12 @@
 import React from "react";
 import { View, Text, Alert } from "react-native";
-import * as SecureStore from "expo-secure-store";
+import { resetApiConfig } from "../utils/secureStore";
 
 const LogoutAction = ({ navigation }) => {
   // Fungsi logout
   const handleLogout = async () => {
     try {
-      await SecureStore.deleteItemAsync("host");
-      await SecureStore.deleteItemAsync("token");
-      await SecureStore.deleteItemAsync("user");
+      await resetApiConfig();
       navigation.navigate("LoginScreen");
     } catch (error) {
       console.error("Logout Error:", error);

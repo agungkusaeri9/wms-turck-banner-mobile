@@ -35,6 +35,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     // padding: 12,
     backgroundColor: "#fff",
+    paddingTop: 20,
   },
   descriptionContainer: {
     marginBottom: 16,
@@ -60,14 +61,14 @@ const styles = StyleSheet.create({
   },
   buttonContainer: { flexDirection: "row", gap: 16 },
   button: {
-    paddingVertical: 16,
+    paddingVertical: 14,
     paddingHorizontal: 32,
     borderRadius: 20,
     marginHorizontal: 8,
     width: "80%",
     alignItems: "center",
   },
-  buttonText: { color: "#fff", fontWeight: "normal", fontSize: 20 },
+  buttonText: { color: "#fff", fontWeight: "normal", fontSize: 14 },
   image: {
     width: 200,
     height: 150,

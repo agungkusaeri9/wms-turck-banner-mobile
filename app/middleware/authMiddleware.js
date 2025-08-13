@@ -15,27 +15,6 @@ export const isLogin = async () => {
     }
 
     return true;
-    //   try {
-    //     // const response = await axios.post(
-    //     //   `${base_url}/api/me`,
-    //     //   {},
-    //     //   {
-    //     //     headers: {
-    //     //       Authorization: `Bearer ${token}`,
-    //     //     },
-    //     //   }
-    //     // );
-
-    //     return true;
-    //   } catch (error) {
-    //     // return false;
-    //     console.log("Error", error);
-    //   }
-    // } catch (error) {
-    //   console.log("Error2", error);
-
-    //   return false;
-    // }
   } catch (error) {
     console.log("Error in isLogin:", error);
     return false;

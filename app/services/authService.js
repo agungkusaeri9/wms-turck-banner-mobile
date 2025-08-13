@@ -33,8 +33,6 @@ const pingServer = async (host, websocketUrl) => {
   } catch (error) {
     if (error.response.data.status == 401) {
       await saveApiConfig(host, websocketUrl);
-
-      // console.log("Error", error.response.data.status);
       return {
         success: true,
         code: 200,

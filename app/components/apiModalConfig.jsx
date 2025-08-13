@@ -28,6 +28,11 @@ export default function ApiConfigModal({ visible, onClose, onSave }) {
         if (storedHost) setHost({ value: storedHost, error: "" });
         if (storedWebsocket)
           setWebsocketUrl({ value: storedWebsocket, error: "" });
+
+        console.log({
+          host: storedHost,
+          websocketUrl: storedWebsocket,
+        });
       } catch (error) {
         console.error("Error fetching secure store data:", error);
       }

@@ -300,7 +300,7 @@ export default function StockOutScreen({ navigation }) {
     if (!payload || isLoading) return;
     setIsLoading(true);
     try {
-      const res = await materialService.checkQrCode(payload);
+      const res = await materialService.checkQrCode(payload, (turnOn = false));
       const d = res.data;
 
       if (!d || !d.code) throw new Error("Material tidak ditemukan.");

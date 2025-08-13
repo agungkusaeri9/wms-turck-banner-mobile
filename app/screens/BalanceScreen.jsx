@@ -27,19 +27,7 @@ function BalanceScreen({ navigation }) {
   const limit = 10;
   const [refreshing, setRefreshing] = useState(false);
 
-  const CekLogin = async () => {
-    try {
-      const cek = await isLogin();
-      if (!cek) {
-        navigation.navigate("LogoutScreen");
-      }
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
   useEffect(() => {
-    CekLogin();
     if (hasMoreData) {
       fetchProducts(limit, currentPage, searchQuery);
     }
@@ -228,11 +216,11 @@ function BalanceScreen({ navigation }) {
 const styles = StyleSheet.create({
   contentBody: {
     flex: 1, // Gunakan flex 1 agar isi menyesuaikan tinggi layar
-    // backgroundColor: "#F1F2F3FF",
+    // backgroundColor: "white",
     paddingHorizontal: 20,
-    paddingTop: 20,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
+    // paddingTop: 20,
+    // borderTopLeftRadius: 30,
+    // borderTopRightRadius: 30,
     paddingBottom: 30,
     marginTop: 60, // Agar sedikit naik menumpuk header
   },
