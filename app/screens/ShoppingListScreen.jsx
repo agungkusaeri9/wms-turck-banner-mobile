@@ -39,6 +39,7 @@ export default function ShoppingListScreen({ navigation }) {
   const [closeCountdown, setCloseCountdown] = useState(3);
   const [errorCountdown, setErrorCountdown] = useState(2);
   const [refreshing, setRefreshing] = useState(false);
+  const [wsStatus, setWsStatus] = useState("disconnected"); // State untuk status websocket
 
   const fetchWorkOrders = async () => {
     setIsLoading(true);
@@ -49,13 +50,13 @@ export default function ShoppingListScreen({ navigation }) {
       } else {
         ToastAndroid.show(
           response?.message || "Gagal mengambil work order",
-          ToastAndroid.SHORT
+          ToastAndroid.SHORT,
         );
       }
     } catch (e) {
       ToastAndroid.show(
         e?.message || "Error fetching work orders",
-        ToastAndroid.SHORT
+        ToastAndroid.SHORT,
       );
     } finally {
       setIsLoading(false);
@@ -65,6 +66,16 @@ export default function ShoppingListScreen({ navigation }) {
   // Fetch work orders saat mount
   useEffect(() => {
     fetchWorkOrders();
+
+    // Cleanup saat layar (komponen) unmount atau pindah tab
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.close();
+        socketRef.current = null;
+      }
+      setWsStatus("disconnected");
+      Speech.stop();
+    };
   }, []);
 
   // Fungsi reset/refresh
@@ -102,6 +113,7 @@ export default function ShoppingListScreen({ navigation }) {
         socketRef.current.close();
         socketRef.current = null;
       }
+      setWsStatus("disconnected");
     } catch (error) {
       hasError = true;
       console.error("Error refreshing work orders:", error);
@@ -132,15 +144,26 @@ export default function ShoppingListScreen({ navigation }) {
           socketRef.current = null;
         }
         const websocketUrl = await SecureStore.getItemAsync("websocketUrl");
+        if (!websocketUrl) {
+          ToastAndroid.show(
+            "Gagal. URL WebSocket belum diatur! Silakan atur di Pengaturan API.",
+            ToastAndroid.LONG,
+          );
+          setIsLoading(false);
+          return; // Hentikan proses jika URL kosong
+        }
+
         console.log("websocketUrl", websocketUrl);
         const socket = new WebSocket(websocketUrl);
         socketRef.current = socket;
+
         socket.onopen = () => {
+          setWsStatus("connected"); // Indikator hijau
           socket.send(
             JSON.stringify({
               action: "subscribe",
               topic: response.data.code,
-            })
+            }),
           );
           // console.log("Successfully subscribed to web socket");
         };
@@ -154,21 +177,31 @@ export default function ShoppingListScreen({ navigation }) {
           }
         };
         socket.onerror = (error) => {
-          // console.log("WebSocket error:", error);
+          console.log("WebSocket error:", error);
+          setWsStatus("disconnected"); // Indikator merah
+          ToastAndroid.show(
+            "Koneksi sinkronisasi error/terputus!",
+            ToastAndroid.SHORT,
+          );
         };
         socket.onclose = () => {
-          // console.log("WebSocket closed");
+          console.log("WebSocket closed");
+          setWsStatus("disconnected"); // Indikator merah
+          ToastAndroid.show(
+            "Koneksi ke server tertutup. Refresh jika perlu.",
+            ToastAndroid.SHORT,
+          );
         };
       } else {
         ToastAndroid.show(
           response?.message || "Work Order tidak ditemukan",
-          ToastAndroid.SHORT
+          ToastAndroid.SHORT,
         );
       }
     } catch (e) {
       ToastAndroid.show(
         e?.message || "Error fetching work order",
-        ToastAndroid.SHORT
+        ToastAndroid.SHORT,
       );
     } finally {
       setIsLoading(false);
@@ -194,6 +227,7 @@ export default function ShoppingListScreen({ navigation }) {
       const desc =
         kanban?.kanban_description || kanban?.description || "kanban";
       const rack = (kanban?.rack || "rak yang ditentukan").replace(/-/g, "");
+      Speech.stop(); // Hentikan paksa suara sebelumnya jika masih berjalan
       Speech.speak(`Ambil Material ${desc} di ${rack}`, { language: "id-ID" });
       setLastVoicedKanbanId(kanban.id);
     }
@@ -209,14 +243,16 @@ export default function ShoppingListScreen({ navigation }) {
   useEffect(() => {
     if (wsData && wsData.payload) {
       if (wsData.payload.status === "failed") {
-        // tampilkan sweetalert error, rack tidak sesuai
-        // setErrorModalVisible(true);
-        // Speech.speak(`Rak tidak sesuai`, {
-        //   language: "id-ID",
-        // });
-        // return;
+        // Tampilkan modal peringatan gagal & putar instruksi suara
+        Speech.stop();
+        Speech.speak(`Rak tidak sesuai`, {
+          language: "id-ID",
+        });
+        setErrorModalVisible(true);
+        return;
       } else {
         if (wsData.payload.status === "finished") {
+          Speech.stop();
           Speech.speak(`Proses Telah Selesai.`, {
             language: "id-ID",
           });
@@ -225,7 +261,7 @@ export default function ShoppingListScreen({ navigation }) {
           return;
         }
 
-        // Tampilkan modal seperti sebelumnya
+        // Tampilkan modal seperti sebelumnya untuk progres barang
         if (wsData.payload) {
           setModalData({
             productName: wsData.payload.productName,
@@ -239,6 +275,8 @@ export default function ShoppingListScreen({ navigation }) {
           const rackCodeClean = wsData.payload.rackCode
             ? wsData.payload.rackCode.replace(/-/g, "")
             : "";
+
+          Speech.stop(); // Mencegah penumpukan suara saat proses barcode massal dilakukan cepat
           Speech.speak(`Ambil Material ${desc} di ${rackCodeClean}`, {
             language: "id-ID",
           });
@@ -296,8 +334,38 @@ export default function ShoppingListScreen({ navigation }) {
       headerStyle: { backgroundColor: theme.colors.navbarPrimary },
       headerTintColor: "#fff",
       headerTitleStyle: { fontWeight: "bold" },
+      headerRight: () => (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            marginRight: 15,
+          }}
+        >
+          <View
+            style={{
+              width: 12,
+              height: 12,
+              borderRadius: 6,
+              backgroundColor: wsStatus === "connected" ? "#4caf50" : "#f44336",
+              borderWidth: 1.5,
+              borderColor: "#fff",
+            }}
+          />
+          <Text
+            style={{
+              color: "#fff",
+              fontSize: 12,
+              marginLeft: 6,
+              fontWeight: "600",
+            }}
+          >
+            {wsStatus === "connected" ? "Connected" : "Disconnected"}
+          </Text>
+        </View>
+      ),
     });
-  }, [navigation]);
+  }, [navigation, wsStatus]);
 
   return (
     <MainLayout>

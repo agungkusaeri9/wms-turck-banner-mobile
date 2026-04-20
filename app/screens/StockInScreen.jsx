@@ -9,6 +9,7 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  ToastAndroid,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import MainLayout from "../layouts/MainLayout";
@@ -79,11 +80,13 @@ function ScanModal({ visible, mode, title, loading, onClose, onScan }) {
                   </TouchableOpacity>
                 </View>
               ) : (
-                <CameraView
-                  style={styles.modalCamera}
-                  barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                  onBarcodeScanned={loading ? undefined : handleBarcodeScanned}
-                />
+                <View style={styles.modalCameraWrapper}>
+                  <CameraView
+                    style={{ flex: 1 }}
+                    barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                    onBarcodeScanned={loading ? undefined : handleBarcodeScanned}
+                  />
+                </View>
               )}
             </View>
           ) : (
@@ -143,7 +146,7 @@ export default function StockInScreen({ navigation }) {
     show: false,
     title: "",
     message: "",
-    type: "success", // 'success' | 'error'
+    type: "success",
   });
 
   const showAlert = (type, title, message) => {
@@ -199,7 +202,10 @@ export default function StockInScreen({ navigation }) {
     try {
       subscribeSocketOnce();
 
-      const response = await materialService.checkQrCode(payload);
+      const response = await materialService.checkQrCode(
+        payload,
+        (turnOn = true)
+      );
       const d = response.data;
 
       // if (d.stock_in_quantity < 1) {
@@ -222,13 +228,15 @@ export default function StockInScreen({ navigation }) {
         "Scan Material Berhasil. Selanjutnya scan Rak."
       );
       setStep("rack");
+      setShowScanModal(false); // Tutup hanya ketika scan sukses
     } catch (e) {
       // console.log("error", e);
       speak(`${e?.message}`, { language: "id-ID" });
-      showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
+      ToastAndroid.showWithGravity(e?.message || "Terjadi kesalahan", ToastAndroid.LONG, ToastAndroid.TOP);
     } finally {
+      console.log("test 1 part", partDetail);
+      console.log("test 1 rack", rackDetail);
       setIsLoading(false);
-      setShowScanModal(false);
     }
   };
 
@@ -237,22 +245,26 @@ export default function StockInScreen({ navigation }) {
     setIsLoading(true);
 
     if (payload !== partDetail.rackCode) {
-      showAlert("error", "Gagal", "Rak salah");
+      setIsLoading(false);
+      speak("Rak salah", { language: "id-ID" });
+      ToastAndroid.showWithGravity("Rak salah", ToastAndroid.SHORT, ToastAndroid.TOP);
       return;
     }
     try {
       setRackDetail({ code: payload });
       await handleStockInCreate(); // lanjut submit
+      setShowScanModal(false); // Tutup hanya ketika proses submit sukses
     } catch (e) {
       // console.log("error disini", e);
-      showAlert("error", "Gagal", e?.message || "Terjadi kesalahan");
+      speak(`${e?.message}`, { language: "id-ID" });
+      ToastAndroid.showWithGravity(e?.message || "Terjadi kesalahan", ToastAndroid.LONG, ToastAndroid.TOP);
     } finally {
       setIsLoading(false);
-      setShowScanModal(false);
     }
   };
 
   const handleStockInCreate = async () => {
+    setWsData(null);
     // console.log("[CREATE] enter handleStockInCreate");
     if (isSubmitting) {
       // console.log("[CREATE] early return: isSubmitting=true");
@@ -273,10 +285,15 @@ export default function StockInScreen({ navigation }) {
       //   "[CREATE] typeof stockInService.create =",
       //   typeof stockInService?.create
       // );
-
-      if (!partDetail?.code || partDetail.code === "-") {
-        throw new Error("Kode material kosong. Ulangi scan material.");
-      }
+      console.log("Rack Detail", rackDetail);
+      console.log("Part Detail", partDetail);
+      // if (
+      //   (!partDetail?.code && rackDetail.code === "-") ||
+      //   rackDetail.code === ""
+      // ) {
+      //   throw new Error("Kode material kosong. Ulangi scan material.");
+      //   // return;
+      // }
 
       // DEBUG: kalau create bukan function, langsung errorin di sini
       if (typeof stockInService?.create !== "function") {
@@ -307,6 +324,11 @@ export default function StockInScreen({ navigation }) {
       setStep("part");
 
       showAlert("success", "Berhasil", "Stock In berhasil dilakukan.");
+      if (socketRef.current) {
+        socketRef.current.close();
+        socketRef.current = null;
+      }
+      handleRefresh();
     } catch (e) {
       // LOG LENGKAP
       // console.log("[CREATE][ERROR] message =", e?.message);
@@ -328,6 +350,7 @@ export default function StockInScreen({ navigation }) {
       //  console.log("[CREATE] finally: reset loading/submitting");
       setIsLoading(false);
       setIsSubmitting(false);
+      // console.log("Step : ", step);
     }
   };
 
@@ -374,14 +397,26 @@ export default function StockInScreen({ navigation }) {
       quantity: null,
       device_id: null,
     });
-    setRackDetail({ code: "-" });
+    setRackDetail({ code: "" });
     setStep("part");
     setIsLoading(false);
   };
 
   /* WebSocket auto-submit by device_id */
+  // useEffect(() => {
+  //   if (wsData && wsData.payload && partDetail.device_id) {
+  //     if (wsData.payload.device_id === partDetail.device_id) {
+  //       const now = Date.now();
+  //       if (now - lastStockInTime > 5000 && !isSubmitting) {
+  //         handleStockInCreate();
+  //         setLastStockInTime(now);
+  //       }
+  //     }
+  //   }
+  // }, [wsData, partDetail.device_id, lastStockInTime, isSubmitting]);
+
   useEffect(() => {
-    if (wsData && wsData.payload && partDetail.device_id) {
+    if (step === "rack" && wsData && wsData.payload && partDetail.device_id) {
       if (wsData.payload.device_id === partDetail.device_id) {
         const now = Date.now();
         if (now - lastStockInTime > 5000 && !isSubmitting) {
@@ -390,7 +425,7 @@ export default function StockInScreen({ navigation }) {
         }
       }
     }
-  }, [wsData, partDetail.device_id, lastStockInTime, isSubmitting]);
+  }, [step, wsData, partDetail.device_id, lastStockInTime, isSubmitting]);
 
   /* ---------- UI ---------- */
   const headerStatus = (
@@ -788,9 +823,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   permissionBox: { width: "100%", alignItems: "center", paddingVertical: 16 },
-  modalCamera: {
+  modalCameraWrapper: {
     width: "100%",
-    height: 260,
+    aspectRatio: 1, // Tinggi akan selalu responsif proporsional 1:1 dengan lebarnya
+    maxHeight: 350, 
     borderRadius: 16,
     overflow: "hidden",
     backgroundColor: "#000",

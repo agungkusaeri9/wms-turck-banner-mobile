@@ -36,7 +36,7 @@ const getCount = async (limit, page, search) => {
 
 export const checkQrCode = async (code, turnOn = true) => {
   try {
-    const response = await api.get(`api/kanbans/${code}?turn_on_lamp=${turnOn}`, {});
+    const response = await api.get(`api/kanbans/${code} ${turnOn ? '?turn_on_lamp=true' : ''}`, {});
     return response.data;
   } catch (error) {
     throw error.response?.data;

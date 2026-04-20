@@ -9,11 +9,11 @@ import AuthService from "../services/authService";
 
 export default function ApiConfigModal({ visible, onClose, onSave }) {
   const [host, setHost] = useState({
-    value: "http://192.168.245.239:3211",
+    value: "http://192.168.245.202:3211",
     error: "",
   });
   const [websocketUrl, setWebsocketUrl] = useState({
-    value: "ws://192.168.245.239:3001",
+    value: "ws://192.168.245.202:3001",
     error: "",
   });
 

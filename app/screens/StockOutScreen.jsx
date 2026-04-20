@@ -9,6 +9,7 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  ToastAndroid,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import MainLayout from "../layouts/MainLayout";
@@ -85,11 +86,13 @@ function ScanModal({ visible, mode, title, loading, onClose, onScan }) {
                   </TouchableOpacity>
                 </View>
               ) : (
-                <CameraView
-                  style={styles.modalCamera}
-                  barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                  onBarcodeScanned={loading ? undefined : handleBarcodeScanned}
-                />
+                <View style={styles.modalCameraWrapper}>
+                  <CameraView
+                    style={{ flex: 1 }}
+                    barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                    onBarcodeScanned={loading ? undefined : handleBarcodeScanned}
+                  />
+                </View>
               )}
             </View>
           ) : (
@@ -318,12 +321,13 @@ export default function StockOutScreen({ navigation }) {
         "Berhasil",
         "Scan material berhasil. Isi form stock out."
       );
+      setShowScanModal(false); // Kamera ditutup hanya jika sukses
       setShowFormModal(true); // buka form qty/area/machine
     } catch (e) {
-      showAlert("error", "Gagal", e?.message || "Gagal memuat material");
+      speak(`${e?.message}`, { language: "id-ID" });
+      ToastAndroid.showWithGravity(e?.message || "Gagal memuat material", ToastAndroid.LONG, ToastAndroid.TOP);
     } finally {
       setIsLoading(false);
-      setShowScanModal(false);
     }
   };
 
@@ -639,9 +643,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   permissionBox: { width: "100%", alignItems: "center", paddingVertical: 16 },
-  modalCamera: {
+  modalCameraWrapper: {
     width: "100%",
-    height: 260,
+    aspectRatio: 1, // Tinggi akan selalu responsif proporsional 1:1 dengan lebarnya
+    maxHeight: 350, 
     borderRadius: 16,
     overflow: "hidden",
     backgroundColor: "#000",
