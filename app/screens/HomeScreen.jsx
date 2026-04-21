@@ -11,7 +11,7 @@ import { getUser as getStoredUser } from "../utils/authStorage";
 import { theme } from "../core/theme.js";
 
 export default function HomeScreen({ navigation }) {
-  const [user, setUser] = useState([]);
+  const [user, setUser] = useState({});
   const [info, setInfo] = useState({
     material: 0,
     work_order_pending: 0,

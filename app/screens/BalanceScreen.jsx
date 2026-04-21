@@ -15,7 +15,7 @@ import { TouchableOpacity } from "react-native";
 import Header from "../components/Header";
 import { useFocusEffect } from "@react-navigation/native";
 import materialService from "../services/materialService";
-import { Ionicons } from "react-native-vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { theme } from "../core/theme";
 
 function BalanceScreen({ navigation }) {

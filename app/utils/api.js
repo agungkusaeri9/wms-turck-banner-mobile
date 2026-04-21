@@ -9,12 +9,12 @@ const api = axios.create({
 api.interceptors.request.use(
   async (config) => {
     // Set baseURL dynamically from SecureStore
-    const host = await SecureStore.getItem("host");
+    const host = await SecureStore.getItemAsync("host");
     if (host) {
       config.baseURL = host;
     }
 
-    const token = await SecureStore.getItem("token");
+    const token = await SecureStore.getItemAsync("token");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

@@ -26,6 +26,7 @@ import BalanceScreen from "../screens/BalanceScreen";
 import LogoutScreen from "../screens/LogoutScreen";
 import SettingScreen from "../screens/SettingScreen";
 import StockOutScreen from "../screens/StockOutScreen";
+import ConfigScreen from "../screens/ConfigScreen";
 
 import { theme } from "../core/theme";
 import { AuthContext } from "../context/authContext";
@@ -168,6 +169,13 @@ function CustomDrawerContent(props) {
         onPress={() => props.navigation.navigate("Settings")}
       />
       <DrawerItem
+        label="Config"
+        icon={({ color, size }) => (
+          <Ionicons name="construct-outline" size={size} color={color} />
+        )}
+        onPress={() => props.navigation.navigate("Config")}
+      />
+      <DrawerItem
         label="Logout"
         icon={({ color, size }) => (
           <Ionicons name="log-out-outline" size={size} color={color} />
@@ -187,6 +195,7 @@ function MyDrawer() {
     >
       <Drawer.Screen name="MainTabs" component={MyTabs} />
       <Drawer.Screen name="Settings" component={SettingScreen} />
+      <Drawer.Screen name="Config" component={ConfigScreen} />
       <Drawer.Screen name="Logout" component={LogoutScreen} />
     </Drawer.Navigator>
   );

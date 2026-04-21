@@ -10,6 +10,13 @@ export const AuthProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
 
   const login = async (username, password, host) => {
+    // If username is an object, assume it's the result data
+    if (typeof username === "object" && username.token) {
+      setUserToken(username.token);
+      setUserInfo(username);
+      return { success: true };
+    }
+
     const result = await authService.login(username, password, host);
     if (result.success !== false) {
       setUserToken(result.data.token);

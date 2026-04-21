@@ -1,7 +1,8 @@
 {
   "build": {
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "node": "22.13.0"
     },
     "preview2": {
       "android": {
@@ -14,6 +15,8 @@
     "preview4": {
       "distribution": "internal"
     },
-    "production": {}
+    "production": {
+      "node": "22.13.0"
+    }
   }
 }

@@ -2,8 +2,8 @@ import Logo from "../components/Logo";
 import Button from "../components/Button";
 import TextInput from "../components/TextInput";
 import { theme } from "../core/theme";
-import authService, { loginService } from "../services/authService";
-import { Ionicons } from "react-native-vector-icons";
+import authService from "../services/authService";
+import { Ionicons } from "@expo/vector-icons";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -39,7 +39,7 @@ export default function LoginScreen({ navigation }) {
       }
 
       if (response.status == 200) {
-        await login(response.data.token);
+        await login(response.data);
         navigation.reset({
           index: 0,
           routes: [{ name: "Main" }],
