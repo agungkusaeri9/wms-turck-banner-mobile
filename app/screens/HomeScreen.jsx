@@ -20,18 +20,26 @@ export default function HomeScreen({ navigation }) {
   const [isLoading, setIsLoading] = useState(false);
 
   const fetchMaterialTotal = async () => {
-    const materialCount = await materialService.getCount();
-    setInfo((prev) => ({
-      ...prev,
-      material: materialCount,
-    }));
+    try {
+      const materialCount = await materialService.getCount();
+      setInfo((prev) => ({
+        ...prev,
+        material: materialCount,
+      }));
+    } catch (error) {
+      console.error("Gagal fetch material count:", error);
+    }
   };
   const fetchWorkOrderPendingTotal = async () => {
-    const workOrderPendingTotal = await workOrderService.getCount();
-    setInfo((prev) => ({
-      ...prev,
-      work_order_pending: workOrderPendingTotal,
-    }));
+    try {
+      const workOrderPendingTotal = await workOrderService.getCount();
+      setInfo((prev) => ({
+        ...prev,
+        work_order_pending: workOrderPendingTotal,
+      }));
+    } catch (error) {
+      console.error("Gagal fetch work order pending count:", error);
+    }
   };
 
   useEffect(() => {

@@ -9,11 +9,11 @@ import AuthService from "../services/authService";
 
 export default function ApiConfigModal({ visible, onClose, onSave }) {
   const [host, setHost] = useState({
-    value: "http://192.168.245.202:3211",
+    value: "http://192.168.245.191:3211",
     error: "",
   });
   const [websocketUrl, setWebsocketUrl] = useState({
-    value: "ws://192.168.245.202:3001",
+    value: "ws://192.168.245.191:3001",
     error: "",
   });
 
@@ -50,20 +50,20 @@ export default function ApiConfigModal({ visible, onClose, onSave }) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       const result = await AuthService.pingServer(
         host.value,
-        websocketUrl.value
+        websocketUrl.value,
       );
 
       if (result.code === 200) {
         //  connected
         ToastAndroid.show(
           "Connected to the server successfully.",
-          ToastAndroid.CENTER
+          ToastAndroid.CENTER,
         );
         onClose();
       } else {
         ToastAndroid.show(
           "Failed to connect to the server.",
-          ToastAndroid.CENTER
+          ToastAndroid.CENTER,
         );
       }
     } catch (error) {

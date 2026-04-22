@@ -1,5 +1,5 @@
 // app/routes/AppRoutes.js
-import React, { useCallback, useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { createStackNavigator } from "@react-navigation/stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import {
@@ -31,7 +31,6 @@ import ConfigScreen from "../screens/ConfigScreen";
 import { theme } from "../core/theme";
 import { AuthContext } from "../context/authContext";
 import { getToken, getUser } from "../utils/secureStore";
-import { useFocusEffect } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 
 const Stack = createStackNavigator();
@@ -203,52 +202,37 @@ function MyDrawer() {
 
 /* ================= Root Stack ================= */
 export default function AppRoutes() {
-  const [isToken, setIsToken] = useState(null);
-  // const { token, loading } = useContext(AuthContext);
+  const { userToken, isLoading } = useContext(AuthContext);
 
-  useFocusEffect(
-    useCallback(() => {
-      let isMounted = true;
-      (async () => {
-        try {
-          const t = await getToken();
-          if (isMounted) {
-            setIsToken(t);
-          }
-        } catch (err) {
-          console.error("Gagal get config", err);
-        }
-      })();
-      return () => {
-        isMounted = false;
-      };
-    }, [])
-  );
-
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+      </View>
+    );
+  }
 
   return (
-    <>
-      {/* <StatusBar style="light" translucent backgroundColor="transparent" /> */}
-      <Stack.Navigator initialRouteName={isToken ? "Main" : "OnboardingScreen"}>
-        <Stack.Screen
-          name="OnboardingScreen"
-          component={OnboardingScreen}
-          options={{ headerShown: false }}
-        />
-        <Stack.Screen
-          name="LoginScreen"
-          component={LoginScreen}
-          options={{
-            headerShown: true,
-            title: "Login",
-            headerStyle: { backgroundColor: theme.colors.navbarPrimary },
-            headerTintColor: "#fff",
-            headerTitleStyle: { fontWeight: "bold" },
-          }}
-        />
-        <Stack.Screen name="Main" component={MyDrawer} options={{ headerShown: false }} />
-      </Stack.Navigator>
-    </>
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {userToken == null ? (
+        <>
+          <Stack.Screen name="OnboardingScreen" component={OnboardingScreen} />
+          <Stack.Screen
+            name="LoginScreen"
+            component={LoginScreen}
+            options={{
+              headerShown: true,
+              title: "Login",
+              headerStyle: { backgroundColor: theme.colors.navbarPrimary },
+              headerTintColor: "#fff",
+              headerTitleStyle: { fontWeight: "bold" },
+            }}
+          />
+        </>
+      ) : (
+        <Stack.Screen name="Main" component={MyDrawer} />
+      )}
+    </Stack.Navigator>
   );
 }
 

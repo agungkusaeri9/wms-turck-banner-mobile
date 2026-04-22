@@ -40,10 +40,6 @@ export default function LoginScreen({ navigation }) {
 
       if (response.status == 200) {
         await login(response.data);
-        navigation.reset({
-          index: 0,
-          routes: [{ name: "Main" }],
-        });
       }
     } catch (error) {
       console.log("Error ", error);
